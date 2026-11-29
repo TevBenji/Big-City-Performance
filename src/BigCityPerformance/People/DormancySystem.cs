@@ -62,9 +62,16 @@ namespace BigCityPerformance.People
         private EntityQuery households, waiting, asleep, removedAsleep, joblessAwake, joblessAsleep;
         private CountWorkplacesSystem workplaces;
 
-        // This top-up's households with someone out of work who could take one of the open jobs: awake ones stay awake, sleeping
-        // ones wake first (see FindJobHunters).
+        // Households with someone out of work who could take one of the open jobs: awake ones stay awake, sleeping ones wake
+        // first (see FindJobHunters).
         private readonly HashSet<Entity> keptForWork = new HashSet<Entity>(), wakeForWork = new HashSet<Entity>();
+
+        /// <summary>
+        /// Top-ups from one look for job hunters to the next. A look goes through everyone out of work, sleepers included, and
+        /// open jobs change slowly; the first top-up after a city loads looks.
+        /// </summary>
+        private const int TopUpsPerJobLook = 4;
+        private int topUpsToJobLook;
 
         /// <summary>Dev only: people out of work sleep and wake like everyone else, as before 0.3.19 (for comparing).</summary>
         internal static bool DevNoJobHunt = false;
@@ -220,7 +227,11 @@ namespace BigCityPerformance.People
             float awake = (float)limit / people;
             int total = households.CalculateEntityCount() + sleepingHouseholds.Count;
             int wanted = (int)(total * (1f - awake));
-            FindJobHunters(total - wanted);
+            if (--topUpsToJobLook <= 0)
+            {
+                topUpsToJobLook = TopUpsPerJobLook;
+                FindJobHunters(total - wanted);
+            }
             Rotate();
             // A higher limit (the setting, or the automatic limit finding room) wakes only the difference, longest asleep first:
             // waking everyone for every change churned the whole city (test run, 7 November 2026). A little slack, so drift in the
@@ -287,15 +298,15 @@ namespace BigCityPerformance.People
             uint elapsed = now - lastRotation;
             lastRotation = now;
             float rotationFrames = RotationDays * FramesPerDay;
-            // Paused, or a jump (a city just loaded): nothing due.
-            if (elapsed == 0 || elapsed > rotationFrames || sleepingHouseholds.Count == 0) return;
+            // Paused, or a jump (a city just loaded): nothing due. The ones found for work wait for the next look.
+            if (elapsed == 0 || elapsed > rotationFrames || sleepingHouseholds.Count == 0) { wakeForWork.Clear(); return; }
             rotationDue += sleepingHouseholds.Count * (double)elapsed / rotationFrames;
             int count = System.Math.Min((int)rotationDue, sleepingHouseholds.Count);
-            if (count == 0 && wakeForWork.Count == 0) return;
             rotationDue -= count;
             // Woken for work, they take their turn early: as many fewer of the longest asleep wake.
             WokenForWork += wakeForWork.Count;
             WakeLongestAsleep(count, wakeForWork);
+            wakeForWork.Clear();
         }
 
         /// <summary>
@@ -356,7 +367,7 @@ namespace BigCityPerformance.People
             keptForWork.Clear();
             wakeForWork.Clear();
             if (DevNoJobHunt) return;
-            var timer = System.Diagnostics.Stopwatch.StartNew();
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
             var free = workplaces.GetFreeWorkplaces();
             var open = new int[5];
             for (int level = 0; level < open.Length; level++) open[level] = System.Math.Max(0, free[level]);
@@ -364,7 +375,7 @@ namespace BigCityPerformance.People
             FindJobHunters(joblessAwake, open, keptForWork, most, asleep: false);
             // A batch at a time, like any other wake (MostWokenPerTopUp).
             FindJobHunters(joblessAsleep, open, wakeForWork, System.Math.Min(MostWokenPerTopUp, most - keptForWork.Count), asleep: true);
-            LastJobHuntMilliseconds = timer.Elapsed.TotalMilliseconds;
+            LastJobHuntMilliseconds = (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         }
 
         /// <summary>For the test runner: how long the last look for job hunters took.</summary>
@@ -538,6 +549,9 @@ namespace BigCityPerformance.People
         private void Forget()
         {
             crowds.TakeAll();
+            keptForWork.Clear();
+            wakeForWork.Clear();
+            topUpsToJobLook = 0;
             sleepingHouseholds.Clear();
             sleepingSet.Clear();
             sleepingCitizens = 0;
