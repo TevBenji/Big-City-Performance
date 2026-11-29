@@ -301,10 +301,9 @@ namespace BigCityPerformance.People
             // Paused, or a jump (a city just loaded): nothing due. The ones found for work wait for the next look.
             if (elapsed == 0 || elapsed > rotationFrames || sleepingHouseholds.Count == 0) { wakeForWork.Clear(); return; }
             rotationDue += sleepingHouseholds.Count * (double)elapsed / rotationFrames;
-            int count = System.Math.Max(0, System.Math.Min((int)rotationDue, sleepingHouseholds.Count));
             // Woken for work, they take their turn early: as many fewer of the longest asleep wake, now or, when more wake for
             // work than turns are due, in the next top-ups (code review, 29 November 2026).
-            rotationDue -= System.Math.Max(count, wakeForWork.Count);
+            int count = TurnsAwake.Wake(ref rotationDue, sleepingHouseholds.Count, wakeForWork.Count);
             WokenForWork += wakeForWork.Count;
             WakeLongestAsleep(count, wakeForWork);
             // Kept awake until the next look, like the job hunters found awake: put back to sleep at the next top-up, some
