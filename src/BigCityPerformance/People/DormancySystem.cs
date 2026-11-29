@@ -353,8 +353,8 @@ namespace BigCityPerformance.People
         }
 
         /// <summary>
-        /// Households with someone out of work who could take one of the city's open jobs: awake, they stay awake this top-up;
-        /// asleep, they wake first. The game only sends people looking for work while they're awake, but sleepers still lose
+        /// Households with someone out of work who could take one of the city's open jobs: awake, they stay awake until the next
+        /// look; asleep, they wake first. The game only sends people looking for work while they're awake, but sleepers still lose
         /// jobs and count in the unemployment rate, so with most of a city asleep unemployment crept up while jobs stayed open
         /// (a player's report, 29 November 2026: 16.9% out of work with 2,860 jobs open). As in the game, someone counts if
         /// they're a teen or an adult and their household isn't moving away, and only for a job open at or below their
