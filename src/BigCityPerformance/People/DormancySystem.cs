@@ -1,6 +1,8 @@
 // Big City Performance. Original work by TevBenji, 2026-11. GPL-3.0.
 using System.Collections.Generic;
+using BigCityPerformance.Core;
 using Game;
+using Game.Agents;
 using Game.Buildings;
 using Game.Citizens;
 using Game.Common;
@@ -57,7 +59,19 @@ namespace BigCityPerformance.People
         private readonly HashSet<Entity> sleepingSet = new HashSet<Entity>();
         private int sleepingCitizens, frames;
         private bool afterSave, wokeForSave;
-        private EntityQuery households, waiting, asleep, removedAsleep;
+        private EntityQuery households, waiting, asleep, removedAsleep, joblessAwake, joblessAsleep;
+        private CountWorkplacesSystem workplaces;
+
+        // This top-up's households with someone out of work who could take one of the open jobs: awake ones stay awake, sleeping
+        // ones wake first (see FindJobHunters).
+        private readonly HashSet<Entity> keptForWork = new HashSet<Entity>(), wakeForWork = new HashSet<Entity>();
+
+        /// <summary>Dev only: people out of work sleep and wake like everyone else, as before 0.3.19 (for comparing).</summary>
+        internal static bool DevNoJobHunt = false;
+
+        /// <summary>For the test runner: households kept awake for work at the last top-up, and woken for it since the game started.</summary>
+        internal int KeptForWork => keptForWork.Count;
+        internal static int WokenForWork;
 
         // Only in a fully loaded city in play: sleeping people while a city loads lost track of them when loading finished
         // (test run, 7 November 2026).
@@ -118,6 +132,7 @@ namespace BigCityPerformance.People
             endFrame = World.GetOrCreateSystemManaged<EndFrameBarrier>();
             citySystem = World.GetOrCreateSystemManaged<CitySystem>();
             simulation = World.GetOrCreateSystemManaged<SimulationSystem>();
+            workplaces = World.GetOrCreateSystemManaged<CountWorkplacesSystem>();
             households = GetEntityQuery(ComponentType.ReadOnly<Household>(), ComponentType.ReadOnly<PropertyRenter>(), ComponentType.ReadOnly<HouseholdCitizen>(),
                 ComponentType.Exclude<TouristHousehold>(), ComponentType.Exclude<CommuterHousehold>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
             // Not someone who has hailed a taxi: the taxi they called waits for them in particular (see AllIndoors).
@@ -133,6 +148,21 @@ namespace BigCityPerformance.People
             {
                 All = new[] { ComponentType.ReadOnly<Disabled>(), ComponentType.ReadOnly<Deleted>() },
                 Any = new[] { ComponentType.ReadOnly<Household>(), ComponentType.ReadOnly<Citizen>(), ComponentType.ReadOnly<Human>() },
+                Options = EntityQueryOptions.IncludeDisabledEntities,
+            });
+            // People the game's job search would send looking for work: no job, not at school, not ill. Asleep, also not already
+            // looking: a search under way finishes while they sleep.
+            joblessAwake = GetEntityQuery(new EntityQueryDesc
+            {
+                All = new[] { ComponentType.ReadOnly<Citizen>(), ComponentType.ReadOnly<HouseholdMember>() },
+                None = new[] { ComponentType.ReadOnly<Worker>(), ComponentType.ReadOnly<Game.Citizens.Student>(), ComponentType.ReadOnly<HealthProblem>(),
+                    ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Temp>() },
+            });
+            joblessAsleep = GetEntityQuery(new EntityQueryDesc
+            {
+                All = new[] { ComponentType.ReadOnly<Citizen>(), ComponentType.ReadOnly<HouseholdMember>(), ComponentType.ReadOnly<Disabled>() },
+                None = new[] { ComponentType.ReadOnly<Worker>(), ComponentType.ReadOnly<Game.Citizens.Student>(), ComponentType.ReadOnly<HealthProblem>(),
+                    ComponentType.ReadOnly<HasJobSeeker>(), ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Temp>() },
                 Options = EntityQueryOptions.IncludeDisabledEntities,
             });
             SleeperBookkeeping.Apply(World);
@@ -190,6 +220,7 @@ namespace BigCityPerformance.People
             float awake = (float)limit / people;
             int total = households.CalculateEntityCount() + sleepingHouseholds.Count;
             int wanted = (int)(total * (1f - awake));
+            FindJobHunters(total - wanted);
             Rotate();
             // A higher limit (the setting, or the automatic limit finding room) wakes only the difference, longest asleep first:
             // waking everyone for every change churned the whole city (test run, 7 November 2026). A little slack, so drift in the
@@ -216,7 +247,7 @@ namespace BigCityPerformance.People
                         if (sleepingSet.Contains(household)) continue;
                         var members = EntityManager.GetBuffer<HouseholdCitizen>(household, true);
                         walkers.Clear();
-                        if (!AllIndoors(members, walkers) || HasAdultLearner(members)) continue;
+                        if (keptForWork.Contains(household) || !AllIndoors(members, walkers) || HasAdultLearner(members)) continue;
                         batch.Add(household);
                         for (int at = 0; at < members.Length; at++) batch.Add(members[at].m_Citizen);
                         batch.AddRange(walkers);
@@ -260,39 +291,102 @@ namespace BigCityPerformance.People
             if (elapsed == 0 || elapsed > rotationFrames || sleepingHouseholds.Count == 0) return;
             rotationDue += sleepingHouseholds.Count * (double)elapsed / rotationFrames;
             int count = System.Math.Min((int)rotationDue, sleepingHouseholds.Count);
-            if (count == 0) return;
+            if (count == 0 && wakeForWork.Count == 0) return;
             rotationDue -= count;
-            WakeLongestAsleep(count);
+            // Woken for work, they take their turn early: as many fewer of the longest asleep wake.
+            WokenForWork += wakeForWork.Count;
+            WakeLongestAsleep(count, wakeForWork);
         }
 
-        /// <summary>Wakes the <paramref name="count"/> households asleep longest, with their members and walkers.</summary>
-        private void WakeLongestAsleep(int count)
+        /// <summary>
+        /// Wakes <paramref name="first"/> (sleeping households from anywhere in the list), then the households asleep longest,
+        /// <paramref name="count"/> in all, with their members and walkers.
+        /// </summary>
+        private void WakeLongestAsleep(int count, HashSet<Entity> first = null)
         {
-            count = System.Math.Min(count, sleepingHouseholds.Count);
             var batch = new List<Entity>();
-            for (int index = 0; index < count; index++)
+            if (first != null && first.Count > 0)
             {
-                var household = sleepingHouseholds[index];
-                sleepingSet.Remove(household);
-                if (!EntityManager.Exists(household)) continue;
-                ForgetSleepShopping(household);
-                batch.Add(household);
-                var members = EntityManager.GetBuffer<HouseholdCitizen>(household, true);
-                sleepingCitizens -= members.Length;
-                for (int at = 0; at < members.Length; at++)
-                {
-                    var citizen = members[at].m_Citizen;
-                    batch.Add(citizen);
-                    // Members who fell asleep out on foot sleep with their walker.
-                    if (!EntityManager.HasComponent<CurrentTransport>(citizen)) continue;
-                    var walker = EntityManager.GetComponentData<CurrentTransport>(citizen).m_CurrentTransport;
-                    if (EntityManager.Exists(walker) && EntityManager.HasComponent<Disabled>(walker)) batch.Add(walker);
-                }
+                // Before they leave the list, so the shopping turn stays with the household after the last buyer.
+                ShopTwin.LeaveTheList(sleepingHouseholds, first);
+                sleepingHouseholds.RemoveAll(first.Contains);
+                foreach (var household in first) AddToWake(household, batch);
+                count -= first.Count;
             }
+            count = System.Math.Max(0, System.Math.Min(count, sleepingHouseholds.Count));
+            for (int index = 0; index < count; index++) AddToWake(sleepingHouseholds[index], batch);
             sleepingHouseholds.RemoveRange(0, count);
             ShopTwin.LeftTheFront(count);
             if (batch.Count == 0) return;
             using (var array = new NativeArray<Entity>(batch.ToArray(), Allocator.Temp)) endFrame.CreateCommandBuffer().RemoveComponent<Disabled>(array);
+        }
+
+        /// <summary>Adds a sleeping household, its members and their walkers to <paramref name="batch"/>, to wake.</summary>
+        private void AddToWake(Entity household, List<Entity> batch)
+        {
+            sleepingSet.Remove(household);
+            if (!EntityManager.Exists(household)) return;
+            ForgetSleepShopping(household);
+            batch.Add(household);
+            var members = EntityManager.GetBuffer<HouseholdCitizen>(household, true);
+            sleepingCitizens -= members.Length;
+            for (int at = 0; at < members.Length; at++)
+            {
+                var citizen = members[at].m_Citizen;
+                batch.Add(citizen);
+                // Members who fell asleep out on foot sleep with their walker.
+                if (!EntityManager.HasComponent<CurrentTransport>(citizen)) continue;
+                var walker = EntityManager.GetComponentData<CurrentTransport>(citizen).m_CurrentTransport;
+                if (EntityManager.Exists(walker) && EntityManager.HasComponent<Disabled>(walker)) batch.Add(walker);
+            }
+        }
+
+        /// <summary>
+        /// Households with someone out of work who could take one of the city's open jobs: awake, they stay awake this top-up;
+        /// asleep, they wake first. The game only sends people looking for work while they're awake, but sleepers still lose
+        /// jobs and count in the unemployment rate, so with most of a city asleep unemployment crept up while jobs stayed open
+        /// (a player's report, 29 November 2026: 16.9% out of work with 2,860 jobs open). As in the game, someone counts if
+        /// they're a teen or an adult and their household isn't moving away, and only for a job open at or below their
+        /// education. Never more than the open jobs: awake job hunters take them first, as they're already looking, then
+        /// sleepers. And never more than a quarter of the households the limit keeps awake: at a low limit the open jobs can
+        /// outnumber them, and a job nobody can get to stays open, so without it the ones kept for work could fill the limit.
+        /// </summary>
+        private void FindJobHunters(int awakeHouseholds)
+        {
+            keptForWork.Clear();
+            wakeForWork.Clear();
+            if (DevNoJobHunt) return;
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            var free = workplaces.GetFreeWorkplaces();
+            var open = new int[5];
+            for (int level = 0; level < open.Length; level++) open[level] = System.Math.Max(0, free[level]);
+            int most = awakeHouseholds / 4;
+            FindJobHunters(joblessAwake, open, keptForWork, most, asleep: false);
+            // A batch at a time, like any other wake (MostWokenPerTopUp).
+            FindJobHunters(joblessAsleep, open, wakeForWork, System.Math.Min(MostWokenPerTopUp, most - keptForWork.Count), asleep: true);
+            LastJobHuntMilliseconds = timer.Elapsed.TotalMilliseconds;
+        }
+
+        /// <summary>For the test runner: how long the last look for job hunters took.</summary>
+        internal static double LastJobHuntMilliseconds;
+
+        private void FindJobHunters(EntityQuery jobless, int[] open, HashSet<Entity> found, int most, bool asleep)
+        {
+            if (most <= 0) return;
+            using (var citizens = jobless.ToComponentDataArray<Citizen>(Allocator.Temp))
+            using (var members = jobless.ToComponentDataArray<HouseholdMember>(Allocator.Temp))
+                for (int index = 0; index < citizens.Length; index++)
+                {
+                    // Awake, everyone looking takes a job from the count, kept awake or not; asleep, it stops at enough to wake.
+                    if ((open[0] | open[1] | open[2] | open[3] | open[4]) == 0 || (asleep && found.Count >= most)) break;
+                    var citizen = citizens[index];
+                    var age = citizen.GetAge();
+                    if ((age != CitizenAge.Teen && age != CitizenAge.Adult) || (citizen.m_State & CitizenFlags.Tourist) != 0) continue;
+                    var household = members[index].m_Household;
+                    if (asleep && !sleepingSet.Contains(household)) continue;
+                    if (EntityManager.HasComponent<MovingAway>(household) || !JobSlots.Take(open, citizen.GetEducationLevel())) continue;
+                    if (found.Count < most) found.Add(household);
+                }
         }
 
         /// <summary>Dev only: sleepers the game removed stay asleep until their turn, as before 0.3.18 (for comparing).</summary>
