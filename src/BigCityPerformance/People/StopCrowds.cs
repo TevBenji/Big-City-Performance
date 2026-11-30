@@ -80,6 +80,10 @@ namespace BigCityPerformance.People
             givenUp = stillWaiting;
             var wake = new List<Entity>();
             var emptied = new List<Entity>();
+            // Each of them asks for a route, and the ones put to sleep in the same top-up (right after a city loads, thousands)
+            // run out of patience together: a batch at a time, like households waking (see DormancySystem.MostWokenPerTopUp);
+            // the rest stay first in their queues for the next top-ups.
+            int giveUps = DormancySystem.MostWokenPerTopUp;
             foreach (var pair in asleep)
             {
                 // Asleep as long as the game lets anyone wait, they give up the way its own waiters do: woken with their timer at
@@ -88,7 +92,7 @@ namespace BigCityPerformance.People
                 // them never woke: 17,000 people asleep at stops for good (test run, 8 November 2026; a player's report,
                 // 30 November 2026).
                 // ponytail: the wait counts from falling asleep; time waited awake before isn't added, so at most twice the game's.
-                while (!DevOldStops && pair.Value.Count > 0 && frame - pair.Value.Peek().since >= PatienceFrames)
+                while (!DevOldStops && giveUps > 0 && pair.Value.Count > 0 && frame - pair.Value.Peek().since >= PatienceFrames)
                 {
                     var human = pair.Value.Dequeue().human;
                     Asleep--;
@@ -99,6 +103,7 @@ namespace BigCityPerformance.People
                     wake.Add(human);
                     givenUp.Add(human);
                     GaveUp++;
+                    giveUps--;
                 }
                 awake.TryGetValue(pair.Key, out int count);
                 // Places that just put people to sleep are full; the others let sleepers in as their crowd shrinks.
