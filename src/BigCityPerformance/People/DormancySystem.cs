@@ -219,7 +219,7 @@ namespace BigCityPerformance.People
                     WakeLongestAsleep(MostWokenPerTopUp);
                     // People asleep at stops keep waking in turn as the ones in front board: left alone until the last batch,
                     // they stood frozen for minutes (code review, 26 November 2026).
-                    crowds.Update(EntityManager, waiting, endFrame.CreateCommandBuffer(), sleepNew: false);
+                    crowds.Update(EntityManager, waiting, endFrame.CreateCommandBuffer(), simulation.frameIndex, sleepNew: false);
                 }
                 else if (sleepingHouseholds.Count > 0 || crowds.Asleep > 0) WakeAll();
                 return;
@@ -240,7 +240,7 @@ namespace BigCityPerformance.People
             if (over > System.Math.Max(10, wanted / 50)) WakeLongestAsleep(DevWakeAtOnce ? over : System.Math.Min(over, MostWokenPerTopUp));
             else if (wanted > sleepingHouseholds.Count) Sleep(wanted - sleepingHouseholds.Count);
             if (justSaved) Mod.Logger.Info($"Back asleep after the save: {sleepingHouseholds.Count} households ({sleepingCitizens} people).");
-            crowds.Update(EntityManager, waiting, endFrame.CreateCommandBuffer());
+            crowds.Update(EntityManager, waiting, endFrame.CreateCommandBuffer(), simulation.frameIndex);
         }
 
         private void Sleep(int count)

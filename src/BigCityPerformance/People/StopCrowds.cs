@@ -12,28 +12,47 @@ namespace BigCityPerformance.People
     /// Crowds at overloaded stops. In a million-person city 17,000 people stood waiting at 3,200 places, the biggest crowds 1,000
     /// to 1,900 strong. Each of them steps around the others, and each gives up after a while and asks for a new route that the
     /// next vehicle can't serve either. Only the first <see cref="Cap"/> at each place stay awake. The rest sleep where they stand
-    /// (their timers stop, so they don't give up) and wake in turn as the ones in front board. With every waiter asleep, the clock
-    /// ran 1.4 times faster and stopped stalling (test run, 7 November 2026).
+    /// and wake in turn as the ones in front board, or give up once asleep as long as the game lets anyone wait. With every
+    /// waiter asleep, the clock ran 1.4 times faster and stopped stalling (test run, 7 November 2026).
     /// </summary>
     internal sealed class StopCrowds
     {
         internal static int Cap = 100;
 
+        /// <summary>
+        /// The game's patience at a stop, in simulation frames: it looks at each person once every 16 frames and adds 1 or 2 to
+        /// their wait timer, and they give up at <see cref="GiveUpTimer"/>. 5,000 / 1.5 x 16 is about 53,000 frames, some five
+        /// game hours (the game's ResidentAISystem, 30 November 2026).
+        /// </summary>
+        private const uint PatienceFrames = GiveUpTimer * 16 * 2 / 3;
+        private const int GiveUpTimer = 5000;
+
         /// <summary>Dev only: people in a group sleep at stops too, as before 0.3.18 (for comparing).</summary>
         internal static bool DevGroupsSleep = false;
 
-        private readonly Dictionary<Entity, Queue<Entity>> asleep = new Dictionary<Entity, Queue<Entity>>();
+        /// <summary>Dev only: sleepers at stops never give up, as before 0.3.20 (for comparing).</summary>
+        internal static bool DevOldStops = false;
+
+        /// <summary>For the test runner: sleepers at stops who gave up since the game started.</summary>
+        internal static int GaveUp;
+
+        private readonly Dictionary<Entity, Queue<(Entity human, uint since)>> asleep = new Dictionary<Entity, Queue<(Entity human, uint since)>>();
         private readonly Dictionary<Entity, int> awake = new Dictionary<Entity, int>();
+
+        // Woken to give up: they stay awake while they're still seen waiting, until the game sends them on another way.
+        private HashSet<Entity> givenUp = new HashSet<Entity>();
 
         internal int Asleep { get; private set; }
 
         /// <param name="waiting">People out of vehicles, with the lane they stand on.</param>
+        /// <param name="frame">The simulation frame, for how long each sleeper has waited.</param>
         /// <param name="sleepNew">False while the limit is off and households wake a batch at a time: the queues still move as
         /// the crowds board, but nobody new sleeps.</param>
-        internal void Update(EntityManager entities, EntityQuery waiting, EntityCommandBuffer commands, bool sleepNew = true)
+        internal void Update(EntityManager entities, EntityQuery waiting, EntityCommandBuffer commands, uint frame, bool sleepNew = true)
         {
             awake.Clear();
             var sleep = new List<Entity>();
+            var stillWaiting = new HashSet<Entity>();
             using (var humans = waiting.ToEntityArray(Allocator.Temp))
             using (var residents = waiting.ToComponentDataArray<Resident>(Allocator.Temp))
             using (var bodies = waiting.ToComponentDataArray<Human>(Allocator.Temp))
@@ -45,6 +64,7 @@ namespace BigCityPerformance.People
                     var place = lanes[index].m_Lane;
                     awake.TryGetValue(place, out int count);
                     awake[place] = ++count;
+                    if (givenUp.Contains(humans[index])) { stillWaiting.Add(humans[index]); continue; }
                     if (count <= Cap || !sleepNew) continue;
                     // Nobody in a group sleeps: a family out together, or someone with their pet. The others follow the group's
                     // leader, and a leader asleep here that the game then removed (its citizen died or left the city) was never
@@ -52,20 +72,39 @@ namespace BigCityPerformance.People
                     // left out, and loading it crashed the game (a player's crash log, 21 November 2026; his save, with 51 people
                     // following a leader it didn't have, crashed the same way in a test run, 27 November 2026).
                     if (!DevGroupsSleep && InGroup(entities, humans[index])) continue;
-                    if (!asleep.TryGetValue(place, out var queue)) asleep[place] = queue = new Queue<Entity>();
-                    queue.Enqueue(humans[index]);
+                    if (!asleep.TryGetValue(place, out var queue)) asleep[place] = queue = new Queue<(Entity human, uint since)>();
+                    queue.Enqueue((humans[index], frame));
                     sleep.Add(humans[index]);
                     Asleep++;
                 }
+            givenUp = stillWaiting;
             var wake = new List<Entity>();
             var emptied = new List<Entity>();
             foreach (var pair in asleep)
             {
+                // Asleep as long as the game lets anyone wait, they give up the way its own waiters do: woken with their timer at
+                // the game's limit, so on their next turn the game sends them another way and counts the long wait against the
+                // stop, which routes then avoid. Without this, newcomers kept the crowd awake at the cap, and the sleepers behind
+                // them never woke: 17,000 people asleep at stops for good (test run, 8 November 2026; a player's report,
+                // 30 November 2026).
+                // ponytail: the wait counts from falling asleep; time waited awake before isn't added, so at most twice the game's.
+                while (!DevOldStops && pair.Value.Count > 0 && frame - pair.Value.Peek().since >= PatienceFrames)
+                {
+                    var human = pair.Value.Dequeue().human;
+                    Asleep--;
+                    if (!entities.Exists(human)) continue;
+                    var resident = entities.GetComponentData<Resident>(human);
+                    resident.m_Timer = System.Math.Max(resident.m_Timer, GiveUpTimer);
+                    commands.SetComponent(human, resident);
+                    wake.Add(human);
+                    givenUp.Add(human);
+                    GaveUp++;
+                }
                 awake.TryGetValue(pair.Key, out int count);
                 // Places that just put people to sleep are full; the others let sleepers in as their crowd shrinks.
                 for (int room = Cap - count; room > 0 && pair.Value.Count > 0;)
                 {
-                    var human = pair.Value.Dequeue();
+                    var human = pair.Value.Dequeue().human;
                     Asleep--;
                     if (!entities.Exists(human)) continue;
                     wake.Add(human);
@@ -87,8 +126,9 @@ namespace BigCityPerformance.People
         internal List<Entity> TakeAll()
         {
             var all = new List<Entity>(Asleep);
-            foreach (var queue in asleep.Values) all.AddRange(queue);
+            foreach (var queue in asleep.Values) foreach (var sleeper in queue) all.Add(sleeper.human);
             asleep.Clear();
+            givenUp.Clear();
             Asleep = 0;
             return all;
         }
