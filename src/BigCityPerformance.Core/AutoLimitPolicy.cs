@@ -102,10 +102,14 @@ namespace BigCityPerformance.Core
         /// <param name="selected">The speed the player picked.</param>
         /// <param name="stalledShare">Share of frames the clock waited on route deadlines.</param>
         /// <param name="cpuBound">The processor set the frame's pace (or it couldn't be told).</param>
+        /// <param name="population">The city's people. The limit doesn't climb past them: above the city it changes nothing, so a
+        /// cut from up there put nobody to sleep, was undone as useless, and the mod looked switched off until the city was
+        /// loaded again (a 199,000-person city, 1 December 2026).</param>
         /// <returns>True when the limit changed.</returns>
-        public bool Update(float achieved, float selected, float stalledShare, bool cpuBound)
+        public bool Update(float achieved, float selected, float stalledShare, bool cpuBound, int population = int.MaxValue)
         {
             if (selected <= 0f) return false;
+            int cap = (int)Math.Min(Ceiling, ((long)population + 999) / 1000 * 1000);
             float ratio = achieved / Math.Min(selected, MostSpeed);
             if (selected != recentSpeed) { recentSpeed = selected; recentCount = 0; }
             recent[recentCount++ % Typical] = ratio;
@@ -133,7 +137,7 @@ namespace BigCityPerformance.Core
                         noCuts = Math.Min(QuietAfterUselessCut << uselessCuts, MostQuietAfterUselessCut);
                         if (noCuts < MostQuietAfterUselessCut) uselessCuts++;
                         recentCount = 0;
-                        return Set(limitBefore);
+                        return Set(Math.Min(limitBefore, cap));
                     }
                     // One step back, not all the way: even a minute can look faster by chance.
                     if (uselessCuts > 0) uselessCuts--;
@@ -161,10 +165,11 @@ namespace BigCityPerformance.Core
             if (recentCount >= Typical && usual < 0.9f && (stalledShare > 0.1f || cpuBound) && noCuts == 0 && Limit > Floor)
             {
                 sinceCut = 0;
-                return Begin(Change.Cut, usual, selected, Limit * 4 / 5);
+                return Begin(Change.Cut, usual, selected, Math.Min(Limit, cap) * 4 / 5);
             }
-            if (ratio >= 0.97f && stalledShare < 0.02f && sinceCut >= QuietChecks) return Set(Limit * 11 / 10);
-            if (Limit < Start && recentCount >= Typical && atLimit >= stepUpWait) return Begin(Change.StepUp, usual, selected, Math.Min(Start, Limit * 5 / 4));
+            if (ratio >= 0.97f && stalledShare < 0.02f && sinceCut >= QuietChecks && Limit < cap) return Set(Math.Min(cap, Limit * 11 / 10));
+            int stepUpTo = Math.Min(Start, cap);
+            if (Limit < stepUpTo && recentCount >= Typical && atLimit >= stepUpWait) return Begin(Change.StepUp, usual, selected, Math.Min(stepUpTo, Limit * 5 / 4));
             return false;
         }
 

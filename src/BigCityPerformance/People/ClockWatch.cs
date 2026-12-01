@@ -106,14 +106,14 @@ namespace BigCityPerformance.People
             // minute wasn't enough either: a player's city ran at 0.26x for five minutes after a load, and as it recovered each
             // cut looked like it helped, 50,000 to 26,000 in three minutes (20 November 2026).
             if (settling > 0) settling--;
-            else if (Mod.Settings != null && Mod.Settings.LimitPeople && Mod.Settings.AutoLimit && dormancy.Population() > AutoLimitPolicy.Floor)
+            else if (Mod.Settings != null && Mod.Settings.LimitPeople && Mod.Settings.AutoLimit && dormancy.Population() is int cityPopulation && cityPopulation > AutoLimitPolicy.Floor)
             {
                 float achieved = (frame - autoFrame) / 60f / (now - autoStart);
                 float stalled = autoStalled / (float)System.Math.Max(1, autoFrames);
                 // Without timings (some graphics drivers give none) it can't tell, so it assumes fewer people would help.
                 bool cpuBound = autoTimed == 0 || autoMain >= autoGpu * 0.9;
                 int before = Auto.Limit;
-                bool changed = Auto.Update(achieved, simulation.selectedSpeed, stalled, cpuBound);
+                bool changed = Auto.Update(achieved, simulation.selectedSpeed, stalled, cpuBound, cityPopulation);
                 string judgement = Auto.TakeJudgement();
                 if (judgement != null) Mod.Logger.Info($"Automatic limit {judgement}.");
                 if (changed)
