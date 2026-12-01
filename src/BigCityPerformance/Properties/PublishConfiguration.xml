@@ -118,9 +118,9 @@ Ships with **Harmony 2.2.2** by Andreas Pardeike (MIT). The project layout start
 	<!--At most 10, each under 2.1 MB: Paradox Mods refuses more-->
 	<Screenshot Value="Properties/Screenshots/01.png" />
 	<Tag Value="Code Mod" />
-	<ModVersion Value="0.3.20" />
+	<ModVersion Value="0.3.21" />
 	<GameVersion Value="1.6.*" />
-	<ChangeLog Value="- Fixes people stuck for good at overloaded stops. Newcomers kept the hundred awake there, so the ones asleep behind them never woke. Now anyone asleep at a stop as long as the game lets people wait gives up as in the base game: they find another way, and the stop's long wait counts, so routes avoid it." />
+	<ChangeLog Value="- Sleeping households shop like awake ones: only for goods households buy, and keeping back their rent and some savings. Before, much of their money went on hotel stays and meals (made from beverages, so more imports and more High resource costs alerts), and they could spend down to nothing, which could show up as High rent alerts." />
 	<!--The forum thread whose replies show as the Discussion on the mod page-->
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/mod-big-city-performance-million-person-cities-at-full-speed-discussion-feedback.1949141/" />
 	<ExternalLink Type="github" Url="https://github.com/TevBenji/Big-City-Performance" />
