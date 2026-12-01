@@ -64,7 +64,7 @@ Two things, and neither is the frame rate.
   minute and fewer people would help (the clock waited on routes, or the processor set the pace). If the next minute isn't
   a tenth faster, the cut comes back. Below 50,000 it tries a step back up every five minutes and keeps it unless the
   lower limit was clearly faster, so a cut that only looked useful doesn't stay, on the third speed button too. Every 20
-  seconds of play it goes up a tenth when the clock keeps up with room to spare. It leaves the first five minutes after a
+  seconds of play it goes up a tenth when the clock keeps up with room to spare, but never past the city's population. It leaves the first five minutes after a
   city loads alone. Each speed button has its own limit: back on speed 1, a cut made for the fastest speed doesn't stay.
   A slow graphics card alone doesn't lower it: fewer people wouldn't draw the city any faster. Turn it off to pick the
   number yourself.
