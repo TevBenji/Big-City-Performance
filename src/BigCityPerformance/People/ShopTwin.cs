@@ -19,8 +19,9 @@ namespace BigCityPerformance.People
 {
     /// <summary>
     /// Sleeping households still shop, so shops keep their customers. Each game hour they spend what the awake households
-    /// spent per household on their last full day (the game keeps that figure for each one), and the money goes to the shops in
-    /// proportion to their real customers this month: shops awake people like get the sleepers' custom too. It's paid in many
+    /// spent per household on their last full day (the game keeps that figure for each one), and the money goes to the shops
+    /// selling goods households buy, in proportion to their real customers this month: shops awake people like get the
+    /// sleepers' custom too. It's paid in many
     /// smaller sales, each by the next sleeping household in turn, so every household pays its share over time. Each purchase goes
     /// into the game's own sales queue as a sale with no trip, so the game itself moves the money and the goods, counts the
     /// customer and uses up the shop's service, as for any other sale. Never vehicles: a household buying one gets a new car.
@@ -42,6 +43,7 @@ namespace BigCityPerformance.People
         private static double pickOffset;
         private static EntityQuery awakeHouseholds, shops;
         private static bool queriesMade;
+        private static readonly HashSet<Resource> leftOut = new HashSet<Resource>();
 
         // This hour's buyers and their goods at home before the sale, put back once the game has settled the sales (see Postfix).
         private static readonly List<(Entity, int)> buyers = new List<(Entity, int)>();
@@ -94,11 +96,11 @@ namespace BigCityPerformance.People
             var entities = __instance.EntityManager;
             MakeQueries(entities);
             long budget = HourlySpending(dormancy.SleepingHouseholds);
-            var found = Shops(entities, out long totalWeight);
+            var prefabs = __instance.m_ResourceSystem.GetPrefabs();
+            var found = Shops(entities, prefabs, out long totalWeight);
             if (budget <= 0 || totalWeight == 0) return;
             // The queue was last used by the system's own jobs, finished once its dependencies are.
             ((JobHandle)DependencyGetter.Invoke(__instance, null)).Complete();
-            var prefabs = __instance.m_ResourceSystem.GetPrefabs();
             var sleepers = dormancy.SleepingHouseholdList;
             // Many smaller sales, each charged to the next sleeping household in turn (the turn carries over from hour to hour), so
             // every household pays its share over time. One sale per shop put each shop's whole share on one household, the same
@@ -179,7 +181,11 @@ namespace BigCityPerformance.People
         /// <summary>
         /// The next sleeping household in turn that has the money and hasn't bought this hour, or none after a whole round. The
         /// game takes a sale's money even from a household without it, so charged regardless, sleepers ran into debt and the game
-        /// moved them out (a player's 300,000-person city, 19 November 2026). Awake households only shop with money to spend.
+        /// moved them out (a player's 300,000-person city, 19 November 2026). Awake households only shop with money to spend,
+        /// and keep back a day's rent and some more (<see cref="SleeperShopping.CanPay"/>). Sleepers charged down to their last
+        /// coin had no rent left, and the game charges more than the market price (a busy shop's dearer price, its own cost of
+        /// buying the goods in), so some went into debt; the game counts a household with no money and an income under its rent
+        /// as one that can't afford it, and shows High rent where most can't (code review, 1 December 2026).
         /// </summary>
         private static Entity NextBuyerWhoCanPay(EntityManager entities, IReadOnlyList<Entity> sleepers, long cost, HashSet<Entity> charged, ref int visited)
         {
@@ -191,14 +197,22 @@ namespace BigCityPerformance.People
                 nextBuyer = (nextBuyer + 1) % sleepers.Count;
                 var household = sleepers[nextBuyer];
                 if (charged.Contains(household)) continue;
-                if (DormancySystem.DevOldShopping || (entities.Exists(household) && entities.HasBuffer<Game.Economy.Resources>(household)
-                    && EconomyUtils.GetResources(Resource.Money, entities.GetBuffer<Game.Economy.Resources>(household, true)) >= cost))
+                if (DormancySystem.DevOldShopping || CanPay(entities, household, cost))
                 {
                     charged.Add(household);
                     return household;
                 }
             }
             return Entity.Null;
+        }
+
+        private static bool CanPay(EntityManager entities, Entity household, long cost)
+        {
+            if (!entities.Exists(household) || !entities.HasBuffer<Game.Economy.Resources>(household)) return false;
+            long money = EconomyUtils.GetResources(Resource.Money, entities.GetBuffer<Game.Economy.Resources>(household, true));
+            // ponytail: the household's share of its building's upkeep, which the game also keeps back, is left out: rent is most of it.
+            long rent = entities.HasComponent<PropertyRenter>(household) ? entities.GetComponentData<PropertyRenter>(household).m_Rent : 0;
+            return SleeperShopping.CanPay(money, rent, cost, HouseholdBehaviorSystem.kMinimumShoppingMoney);
         }
 
         private static void MakeQueries(EntityManager entities)
@@ -223,7 +237,14 @@ namespace BigCityPerformance.People
             }
         }
 
-        private static List<Shop> Shops(EntityManager entities, out long totalWeight)
+        /// <summary>
+        /// Shops with goods households buy. The game counts a customer for every few minutes someone spends on an outing (a
+        /// restaurant, say), and for every hotel guest each time it charges for the room, while the money the sleepers spend is
+        /// what awake households spent shopping, never on outings or hotels. Weighted by those counts, places for outings and
+        /// hotels got a share of it with each visit or stay counted several times over, and the game makes meals,
+        /// entertainment and rooms from beverages and food (code review, 1 December 2026).
+        /// </summary>
+        private static List<Shop> Shops(EntityManager entities, ResourcePrefabs resourcePrefabs, out long totalWeight)
         {
             var found = new List<Shop>();
             totalWeight = 0;
@@ -235,6 +256,14 @@ namespace BigCityPerformance.People
                     if (!entities.HasComponent<IndustrialProcessData>(prefabs[index].m_Prefab)) continue;
                     var resource = entities.GetComponentData<IndustrialProcessData>(prefabs[index].m_Prefab).m_Output.m_Resource;
                     if (resource == Resource.NoResource || resource == Resource.Vehicles) continue;
+                    var resourcePrefab = resourcePrefabs[resource];
+                    if (!entities.HasComponent<ResourceData>(resourcePrefab)) continue;
+                    var data = entities.GetComponentData<ResourceData>(resourcePrefab);
+                    if (!SleeperShopping.HouseholdsShopFor(data.m_IsLeisure, data.m_BaseConsumption, data.m_CarConsumption))
+                    {
+                        if (leftOut.Add(resource)) Mod.Logger.Info($"Sleepers' shopping leaves out {resource}: households don't shop for it.");
+                        continue;
+                    }
                     int stock = EconomyUtils.GetResources(resource, entities.GetBuffer<Game.Economy.Resources>(companies[index], true));
                     if (stock <= 0) continue;
                     int weight = statistics[index].m_MonthlyCustomerCount + statistics[index].m_CurrentNumberOfCustomers + 1;
