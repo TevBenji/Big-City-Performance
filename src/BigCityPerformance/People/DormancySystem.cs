@@ -450,6 +450,9 @@ namespace BigCityPerformance.People
         /// <summary>Dev only: households sleep with someone waiting for a hearse or an ambulance, as before 0.3.13 (for comparing).</summary>
         internal static bool DevOldHealth = false;
 
+        /// <summary>Dev only: households sleep with someone out for leisure at a park, restaurant or shop, as before 0.3.22 (for comparing).</summary>
+        internal static bool DevOldVisits = false;
+
         /// <summary>
         /// A household waking starts a new day of shopping. Asleep, the game's daily turnover of "shopped today" into "shopped
         /// last day" never ran, so every purchase the sleepers' shopping (<see cref="ShopTwin"/>) charged it piled up, two days'
@@ -497,6 +500,10 @@ namespace BigCityPerformance.People
                 // came out and the hearse waited at the door for good, blocking the road (a player's report, 18 November 2026).
                 if (!DevOldHealth && EntityManager.HasComponent<HealthProblem>(citizen)
                     && (EntityManager.GetComponentData<HealthProblem>(citizen).m_Flags & HealthProblemFlags.RequireTransport) != 0) return false;
+                // Out for leisure (a park, a restaurant, a shop): since game 1.7 the place keeps a list of these visitors and counts it
+                // against its capacity when others choose where to go, and only the visitor's own leaving takes them off it, which
+                // the game never runs for sleepers. Asleep there, they would fill places nobody was really visiting.
+                if (!DevOldVisits && EntityManager.HasComponent<CurrentVisit>(citizen) && EntityManager.IsComponentEnabled<CurrentVisit>(citizen)) return false;
                 if (!EntityManager.HasComponent<CurrentTransport>(citizen)) continue;
                 var walker = EntityManager.GetComponentData<CurrentTransport>(citizen).m_CurrentTransport;
                 if (!EntityManager.Exists(walker) || !EntityManager.HasComponent<Human>(walker) || !EntityManager.HasComponent<Resident>(walker)) return false;
