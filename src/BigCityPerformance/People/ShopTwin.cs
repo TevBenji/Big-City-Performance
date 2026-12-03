@@ -54,8 +54,10 @@ namespace BigCityPerformance.People
         /// <summary>Dev only: everything from shops by their customers alone, as before 0.3.22 (for comparing).</summary>
         internal static bool DevOldMix = false;
 
-        // This hour's buyers and their goods at home before the sale, put back once the game has settled the sales (see Postfix).
-        private static readonly List<(Entity, int)> buyers = new List<(Entity, int)>();
+        // This hour's buyers, their goods at home before the sale and what they bought, checked once the game has settled the
+        // sales (see Postfix). Each sleeping household buys at most once an hour.
+        private static readonly List<(Entity Buyer, int GoodsBefore, Resource Resource, int Amount)> buyers = new List<(Entity, int, Resource, int)>();
+        private static int boughtSlot;
 
         /// <summary>Last hour's sales and money, for the test runner.</summary>
         internal static int LastSales;
@@ -123,6 +125,7 @@ namespace BigCityPerformance.People
             long totalWeight = 0;
             foreach (var seller in found) totalWeight += seller.Weight;
             int slot = (int)(hour % 24);
+            boughtSlot = slot;
             foreach (var units in boughtByHour.Values) units[slot] = 0;
             if (budget <= 0 || totalWeight == 0) return;
             // The queue was last used by the system's own jobs, finished once its dependencies are.
@@ -143,28 +146,39 @@ namespace BigCityPerformance.People
             long spent = 0;
             bool noBuyerLeft = false;
             var charged = new HashSet<Entity>();
+            var stockLeft = new int[found.Count];
+            var officesOf = new Dictionary<Resource, List<int>>();
+            for (int index = 0; index < found.Count; index++)
+            {
+                stockLeft[index] = found[index].Stock;
+                if (!found[index].Office || found[index].Entity == Entity.Null) continue;
+                if (!officesOf.TryGetValue(found[index].Resource, out var list)) officesOf[found[index].Resource] = list = new List<int>();
+                list.Add(index);
+            }
             for (int index = 0; index < found.Count && !noBuyerLeft; index++)
             {
                 if (counts[index] == 0) continue;
                 var shop = found[index];
                 float price = shop.Price;
                 if (price <= 0f) continue;
-                int stock = shop.Stock;
                 for (int sale = 0; sale < counts[index]; sale++)
                 {
-                    // Goods with no weight that no office has left come from outside the city, as the game buys them for
-                    // households; goods from shops never do.
-                    bool import = stock <= 0;
+                    // An office out of these goods passes the sale to another office that has them; only once no office in the
+                    // city has any do they come from outside, as the game buys them for households. Goods from shops never do.
+                    int from = index;
+                    if (stockLeft[from] <= 0 && shop.Office) from = OfficeWithStock(officesOf, shop.Resource, stockLeft);
+                    bool import = from < 0;
                     if (import && (!shop.Office || importFrom == Entity.Null)) break;
-                    int amount = import ? (int)(perSale / price) : (int)math.min(stock, perSale / price);
+                    if (!import && stockLeft[from] <= 0) break;
+                    int amount = import ? (int)(perSale / price) : (int)math.min(stockLeft[from], perSale / price);
                     if (amount <= 0) break;
                     Entity buyer = NextBuyerWhoCanPay(entities, sleepers, (long)(amount * price), charged, ref visited);
                     // Nobody left who can pay this much: the next shop's sales may be cheaper (a shop low on stock sells less).
                     if (buyer == Entity.Null) { noBuyerLeft = visited >= 2 * sleepers.Count; break; }
                     if (!import)
                     {
-                        stock -= amount;
-                        if (stock == 0) DevEmptiedSoFar++;
+                        stockLeft[from] -= amount;
+                        if (stockLeft[from] == 0) DevEmptiedSoFar++;
                     }
                     else DevImportedSoFar += amount;
                     DevUnitsSoFar += amount;
@@ -176,11 +190,11 @@ namespace BigCityPerformance.People
                         m_Flags = shop.Office ? ResourceBuyerSystem.SaleFlags.Virtual | (import ? ResourceBuyerSystem.SaleFlags.ImportFromOC : 0)
                             : ResourceBuyerSystem.SaleFlags.CommercialSeller | ResourceBuyerSystem.SaleFlags.Virtual,
                         m_Buyer = buyer,
-                        m_Seller = import ? importFrom : shop.Entity,
+                        m_Seller = import ? importFrom : found[from].Entity,
                         m_Resource = shop.Resource,
                         m_Amount = amount,
                     });
-                    if (entities.HasComponent<Household>(buyer)) buyers.Add((buyer, entities.GetComponentData<Household>(buyer).m_Resources));
+                    if (entities.HasComponent<Household>(buyer)) buyers.Add((buyer, entities.GetComponentData<Household>(buyer).m_Resources, shop.Resource, amount));
                     sales++;
                     spent += (long)(amount * price);
                 }
@@ -202,20 +216,23 @@ namespace BigCityPerformance.People
         private static void Postfix(ResourceBuyerSystem __instance)
         {
             if (buyers.Count == 0) return;
-            if (!DormancySystem.DevKeepGoods)
+            // The sales are settled by the job the system has just scheduled, not yet known to the other systems.
+            ((JobHandle)DependencyGetter.Invoke(__instance, null)).Complete();
+            var entities = __instance.EntityManager;
+            foreach (var (buyer, goodsBefore, resource, amount) in buyers)
             {
-                // The sales are settled by the job the system has just scheduled, not yet known to the other systems.
-                ((JobHandle)DependencyGetter.Invoke(__instance, null)).Complete();
-                var entities = __instance.EntityManager;
-                foreach (var (buyer, goodsBefore) in buyers)
+                if (!entities.Exists(buyer) || !entities.HasComponent<Household>(buyer)) continue;
+                var household = entities.GetComponentData<Household>(buyer);
+                // A sale the game turned down (the seller sold out) added nothing, so it leaves the record of what the sleepers
+                // bought too: the game's own count never had it (code review, 3 December 2026).
+                if (household.m_Resources <= goodsBefore)
                 {
-                    if (!entities.Exists(buyer) || !entities.HasComponent<Household>(buyer)) continue;
-                    var household = entities.GetComponentData<Household>(buyer);
-                    // A sale the game turned down (the shop sold out) added nothing.
-                    if (household.m_Resources <= goodsBefore) continue;
-                    household.m_Resources = goodsBefore;
-                    entities.SetComponentData(buyer, household);
+                    if (boughtByHour.TryGetValue(resource, out var bought)) bought[boughtSlot] -= amount;
+                    continue;
                 }
+                if (DormancySystem.DevKeepGoods) continue;
+                household.m_Resources = goodsBefore;
+                entities.SetComponentData(buyer, household);
             }
             buyers.Clear();
         }
@@ -311,9 +328,18 @@ namespace BigCityPerformance.People
             return found;
         }
 
+        /// <summary>An office with these goods left to sell this hour, or -1 if none has any.</summary>
+        private static int OfficeWithStock(Dictionary<Resource, List<int>> officesOf, Resource resource, int[] stockLeft)
+        {
+            if (!officesOf.TryGetValue(resource, out var list)) return -1;
+            foreach (int index in list) if (stockLeft[index] > 0) return index;
+            return -1;
+        }
+
         /// <summary>
-        /// One seller from outside the city for each good with no weight that households buy, for when no office has it. It
-        /// takes its share only once the offices' stock runs out, or alone when no office in the city sells that good.
+        /// One seller from outside the city for each good with no weight that households buy and no office in the city has, so
+        /// that good still gets its share. Goods some office has come from outside only once every office has run out (code
+        /// review, 3 December 2026: an outside seller beside stocked offices took sales they would have made).
         /// </summary>
         private static void AddImports(EntityManager entities, ResourcePrefabs resourcePrefabs, List<Shop> found)
         {
@@ -325,6 +351,8 @@ namespace BigCityPerformance.People
                 if (!entities.HasComponent<ResourceData>(resourcePrefab)) continue;
                 var data = entities.GetComponentData<ResourceData>(resourcePrefab);
                 if (!SleeperShopping.HouseholdsShopFor(data.m_IsLeisure, data.m_BaseConsumption, data.m_CarConsumption)) continue;
+                var resource = iterator.resource;
+                if (found.Exists(seller => seller.Office && seller.Resource == resource)) continue;
                 found.Add(new Shop { Entity = Entity.Null, Resource = iterator.resource, Weight = 1, Stock = 0, Office = true, Price = data.m_Price.x });
             }
         }
