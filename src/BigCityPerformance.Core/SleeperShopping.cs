@@ -1,4 +1,6 @@
 // Big City Performance. Original work by TevBenji, 2026-12. GPL-3.0.
+using System.Collections.Generic;
+
 namespace BigCityPerformance.Core
 {
     /// <summary>The game's own shopping rules for awake households, which sleeping households' shopping follows too.</summary>
@@ -21,6 +23,35 @@ namespace BigCityPerformance.Core
         {
             long afterRent = money - rent;
             return afterRent >= minimumMoney && cost <= afterRent && cost * 14 <= (money - minimumMoney) * 10;
+        }
+
+        /// <summary>
+        /// Each seller's weight when the money is shared out over resources as awake households share theirs: a resource gets
+        /// its part of <paramref name="moneyByResource"/>, spread over that resource's sellers by their own weights. With nothing
+        /// known yet of what households buy (a city just loaded), the sellers' own weights stand.
+        /// </summary>
+        public static long[] SellerWeights(ulong[] resourceOf, long[] sellerWeights, IReadOnlyDictionary<ulong, double> moneyByResource)
+        {
+            var sellersOf = new Dictionary<ulong, long>();
+            for (int index = 0; index < resourceOf.Length; index++)
+            {
+                sellersOf.TryGetValue(resourceOf[index], out long sum);
+                sellersOf[resourceOf[index]] = sum + sellerWeights[index];
+            }
+            double totalMoney = 0;
+            foreach (var resource in sellersOf.Keys)
+                if (moneyByResource.TryGetValue(resource, out double money) && money > 0) totalMoney += money;
+            if (totalMoney <= 0) return (long[])sellerWeights.Clone();
+            // ponytail: scaled to a billion in all, fine enough for the few thousand sales an hour they share out.
+            var weights = new long[resourceOf.Length];
+            for (int index = 0; index < resourceOf.Length; index++)
+            {
+                moneyByResource.TryGetValue(resourceOf[index], out double money);
+                long sellers = sellersOf[resourceOf[index]];
+                if (money <= 0 || sellers <= 0) continue;
+                weights[index] = (long)(1e9 * money / totalMoney * sellerWeights[index] / sellers);
+            }
+            return weights;
         }
     }
 }
