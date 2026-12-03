@@ -14,7 +14,8 @@ namespace BigCityPerformance.People
     /// <summary>
     /// The game's own bookkeeping keeps covering sleeping households, so the city adds up as if everyone were awake: the
     /// population count (and with it the workforce, education, ages and what households need from shops, which drive demand),
-    /// wages, residential tax and the household wealth chart. Each of those systems finds its households through a query; a copy of that query that also
+    /// wages, residential tax, the household wealth chart and the info views that count households and citizens (education,
+    /// healthcare, pollution, wealth, telecom). Each of those systems finds its households through a query; a copy of that query that also
     /// matches disabled entities takes its place. These queries only find households and citizens, so their copies add only
     /// sleepers. The two city-wide ones, the save and the clear before a load, match sleepers by type (<see cref="WithOwnSleepers"/>).
     /// </summary>
@@ -36,6 +37,20 @@ namespace BigCityPerformance.People
             // as everyone going broke the moment the mod loaded (20 November 2026).
             var wealth = world.GetOrCreateSystemManaged<WealthStatisticsSystem>();
             wealth.m_HouseholdGroup = WithSleepers(entities, wealth.m_HouseholdGroup);
+            // The info views count households and citizens through queries of their own. Education's showed 28,605 people
+            // eligible for elementary school where there were 184,000, and its enrolment beside it (from the schools' own
+            // lists) counted sleepers: a player's 1.2-million city, 3 December 2026.
+            var education = world.GetOrCreateSystemManaged<Game.UI.InGame.EducationInfoviewUISystem>();
+            education.m_EligibleQuery = WithSleepers(entities, education.m_EligibleQuery);
+            education.m_HouseholdQuery = WithSleepers(entities, education.m_HouseholdQuery);
+            var health = world.GetOrCreateSystemManaged<Game.UI.InGame.HealthcareInfoviewUISystem>();
+            health.m_HouseholdQuery = WithSleepers(entities, health.m_HouseholdQuery);
+            var pollution = world.GetOrCreateSystemManaged<Game.UI.InGame.PollutionInfoviewUISystem>();
+            pollution.m_HouseholdQuery = WithSleepers(entities, pollution.m_HouseholdQuery);
+            var wealthView = world.GetOrCreateSystemManaged<Game.UI.InGame.WealthInfoviewUISystem>();
+            wealthView.m_Query = WithSleepers(entities, wealthView.m_Query);
+            var telecom = world.GetOrCreateSystemManaged<Game.UI.InGame.TelecomInfoviewUISystem>();
+            telecom.m_DensityQuery = WithSleepers(entities, telecom.m_DensityQuery);
             // Before another city loads, the game's ClearSystem destroys the old one through a query that skips disabled
             // entities: every sleeper survived it and woke into the next city, doubling its households (a player's log, 12
             // November 2026). With sleepers matched, they go with the rest of the old city.
