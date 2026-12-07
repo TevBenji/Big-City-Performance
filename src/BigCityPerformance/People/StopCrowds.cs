@@ -1,5 +1,6 @@
 // Big City Performance. Original work by TevBenji, 2026-11. GPL-3.0.
 using System.Collections.Generic;
+using Game.Common;
 using Game.Creatures;
 using Game.Pathfind;
 using HarmonyLib;
@@ -96,11 +97,16 @@ namespace BigCityPerformance.People
                 {
                     var human = pair.Value.Dequeue().human;
                     Asleep--;
-                    if (!entities.Exists(human)) continue;
+                    // Gone, or removed by the game: DormancySystem.WakeRemoved wakes those, and nothing is queued on them here.
+                    if (!entities.Exists(human) || entities.HasComponent<Deleted>(human)) continue;
+                    wake.Add(human);
+                    // Something else can change them while they sleep. A player's log had someone here who was no longer a
+                    // resident, and reading their timer threw: the game doesn't check the component is there (6 December 2026).
+                    // They're woken as they are; with no timer to run out, they don't count as giving up.
+                    if (!entities.HasComponent<Resident>(human)) continue;
                     var resident = entities.GetComponentData<Resident>(human);
                     resident.m_Timer = System.Math.Max(resident.m_Timer, GiveUpTimer);
                     commands.SetComponent(human, resident);
-                    wake.Add(human);
                     givenUp.Add(human);
                     GaveUp++;
                     giveUps--;
@@ -111,7 +117,7 @@ namespace BigCityPerformance.People
                 {
                     var human = pair.Value.Dequeue().human;
                     Asleep--;
-                    if (!entities.Exists(human)) continue;
+                    if (!entities.Exists(human) || entities.HasComponent<Deleted>(human)) continue;
                     wake.Add(human);
                     room--;
                 }

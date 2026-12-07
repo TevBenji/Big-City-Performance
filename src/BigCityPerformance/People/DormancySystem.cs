@@ -342,6 +342,8 @@ namespace BigCityPerformance.People
             if (!EntityManager.Exists(household)) return;
             ForgetSleepShopping(household);
             batch.Add(household);
+            // Remembered from an earlier frame, so it may have been changed since (see StopCrowds' give-up): woken as it is.
+            if (!EntityManager.HasBuffer<HouseholdCitizen>(household)) return;
             var members = EntityManager.GetBuffer<HouseholdCitizen>(household, true);
             sleepingCitizens -= members.Length;
             for (int at = 0; at < members.Length; at++)
@@ -424,7 +426,7 @@ namespace BigCityPerformance.People
                     if (sleepingSet.Remove(entity))
                     {
                         gone.Add(entity);
-                        sleepingCitizens -= EntityManager.GetBuffer<HouseholdCitizen>(entity, true).Length;
+                        if (EntityManager.HasBuffer<HouseholdCitizen>(entity)) sleepingCitizens -= EntityManager.GetBuffer<HouseholdCitizen>(entity, true).Length;
                     }
                     // A member of a household that sleeps on: it no longer counts among the sleepers.
                     else if (EntityManager.HasComponent<HouseholdMember>(entity))
@@ -463,7 +465,8 @@ namespace BigCityPerformance.People
         /// </summary>
         private void ForgetSleepShopping(Entity household)
         {
-            if (DevOldShopping) return;
+            // Also runs as a save starts (SaveWakePatch): a household that isn't one any more must not throw there.
+            if (DevOldShopping || !EntityManager.HasComponent<Household>(household)) return;
             var data = EntityManager.GetComponentData<Household>(household);
             data.m_ShoppedValuePerDay = 0;
             data.m_LastDayFrameIndex = simulation.frameIndex;
