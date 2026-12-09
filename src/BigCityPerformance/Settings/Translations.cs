@@ -49,6 +49,8 @@ namespace BigCityPerformance.Settings
             ["WriteReport.Desc"] = "Measures where the game's time goes for 3 minutes while your city runs (the second half runs a little slower), then writes a short report to BigCityPerformance.log, next to the game's other logs. Paste it into Discord or a bug report. Keep the city running at normal speed, with the camera where you usually play.",
             ["Discord"] = "Discord",
             ["Discord.Desc"] = "Questions, ideas and news.",
+            ["Version"] = "Version",
+            ["Version.Desc"] = "The version of Big City Performance you're running.",
         };
 
         private static readonly Dictionary<string, Dictionary<string, string>> Others = new Dictionary<string, Dictionary<string, string>>
@@ -90,6 +92,8 @@ namespace BigCityPerformance.Settings
                 ["WriteReport"] = "Leistungsbericht schreiben",
                 ["WriteReport.Desc"] = "Misst 3 Minuten lang, wohin die Zeit des Spiels geht, während deine Stadt läuft (die zweite Hälfte läuft etwas langsamer), und schreibt dann einen kurzen Bericht in BigCityPerformance.log, neben die anderen Logs des Spiels. Füge ihn in Discord oder einen Fehlerbericht ein. Lass die Stadt auf normaler Geschwindigkeit laufen, mit der Kamera dort, wo du sonst spielst.",
                 ["Discord.Desc"] = "Fragen, Ideen und Neuigkeiten.",
+                ["Version"] = "Version",
+                ["Version.Desc"] = "Die Version von Big City Performance, die du gerade nutzt.",
             },
             ["es-ES"] = new Dictionary<string, string>
             {
@@ -128,6 +132,8 @@ namespace BigCityPerformance.Settings
                 ["WriteReport"] = "Escribir un informe de rendimiento",
                 ["WriteReport.Desc"] = "Mide durante 3 minutos en qué se va el tiempo del juego mientras tu ciudad funciona (la segunda mitad va un poco más lenta) y luego escribe un informe breve en BigCityPerformance.log, junto a los demás registros del juego. Pégalo en Discord o en un informe de error. Deja la ciudad a velocidad normal, con la cámara donde sueles jugar.",
                 ["Discord.Desc"] = "Preguntas, ideas y novedades.",
+                ["Version"] = "Versión",
+                ["Version.Desc"] = "La versión de Big City Performance que estás usando.",
             },
             ["fr-FR"] = new Dictionary<string, string>
             {
@@ -166,6 +172,8 @@ namespace BigCityPerformance.Settings
                 ["WriteReport"] = "Écrire un rapport de performance",
                 ["WriteReport.Desc"] = "Mesure pendant 3 minutes où passe le temps du jeu pendant que votre ville tourne (la seconde moitié va un peu moins vite), puis écrit un court rapport dans BigCityPerformance.log, à côté des autres journaux du jeu. Collez-le dans Discord ou dans un rapport de bug. Laissez la ville à vitesse normale, avec la caméra là où vous jouez d'habitude.",
                 ["Discord.Desc"] = "Questions, idées et actualités.",
+                ["Version"] = "Version",
+                ["Version.Desc"] = "La version de Big City Performance que vous utilisez.",
             },
             ["it-IT"] = new Dictionary<string, string>
             {
@@ -204,6 +212,8 @@ namespace BigCityPerformance.Settings
                 ["WriteReport"] = "Scrivi un rapporto sulle prestazioni",
                 ["WriteReport.Desc"] = "Misura per 3 minuti dove va il tempo del gioco mentre la tua città gira (la seconda metà va un po' più lenta), poi scrive un breve rapporto in BigCityPerformance.log, accanto agli altri log del gioco. Incollalo su Discord o in una segnalazione di bug. Lascia la città a velocità normale, con la telecamera dove giochi di solito.",
                 ["Discord.Desc"] = "Domande, idee e novità.",
+                ["Version"] = "Versione",
+                ["Version.Desc"] = "La versione di Big City Performance che stai usando.",
             },
             ["ja-JP"] = new Dictionary<string, string>
             {
@@ -242,6 +252,8 @@ namespace BigCityPerformance.Settings
                 ["WriteReport"] = "パフォーマンスレポートを書き出す",
                 ["WriteReport.Desc"] = "都市を動かしたまま、ゲームの時間がどこに使われているかを3分間測定し（後半は少し遅くなります）、短いレポートをゲームの他のログと同じ場所の BigCityPerformance.log に書き出します。Discord やバグ報告に貼り付けてください。都市は通常速度で動かし、カメラはいつも遊ぶ場所に置いてください。",
                 ["Discord.Desc"] = "質問、アイデア、お知らせ。",
+                ["Version"] = "バージョン",
+                ["Version.Desc"] = "使用中の Big City Performance のバージョンです。",
             },
             ["ko-KR"] = new Dictionary<string, string>
             {
@@ -280,6 +292,8 @@ namespace BigCityPerformance.Settings
                 ["WriteReport"] = "성능 보고서 작성",
                 ["WriteReport.Desc"] = "도시가 돌아가는 동안 3분 동안 게임의 시간이 어디에 쓰이는지 측정하고(후반부는 조금 느려집니다), 게임의 다른 로그와 같은 곳의 BigCityPerformance.log에 짧은 보고서를 씁니다. Discord나 버그 신고에 붙여 넣으세요. 도시는 보통 속도로 두고, 카메라는 평소 플레이하는 곳에 두세요.",
                 ["Discord.Desc"] = "질문, 아이디어, 소식.",
+                ["Version"] = "버전",
+                ["Version.Desc"] = "사용 중인 Big City Performance 버전입니다.",
             },
             ["pl-PL"] = new Dictionary<string, string>
             {
@@ -318,6 +332,8 @@ namespace BigCityPerformance.Settings
                 ["WriteReport"] = "Zapisz raport wydajności",
                 ["WriteReport.Desc"] = "Przez 3 minuty mierzy, na co idzie czas gry, gdy miasto działa (druga połowa idzie nieco wolniej), a potem zapisuje krótki raport w BigCityPerformance.log, obok innych logów gry. Wklej go na Discordzie lub w zgłoszeniu błędu. Zostaw miasto na normalnej prędkości, z kamerą tam, gdzie zwykle grasz.",
                 ["Discord.Desc"] = "Pytania, pomysły i nowości.",
+                ["Version"] = "Wersja",
+                ["Version.Desc"] = "Wersja Big City Performance, której używasz.",
             },
             ["pt-BR"] = new Dictionary<string, string>
             {
@@ -356,6 +372,8 @@ namespace BigCityPerformance.Settings
                 ["WriteReport"] = "Gravar um relatório de desempenho",
                 ["WriteReport.Desc"] = "Mede por 3 minutos para onde vai o tempo do jogo enquanto a sua cidade roda (a segunda metade fica um pouco mais lenta) e depois grava um relatório curto em BigCityPerformance.log, junto dos outros logs do jogo. Cole no Discord ou num relato de bug. Deixe a cidade na velocidade normal, com a câmera onde você costuma jogar.",
                 ["Discord.Desc"] = "Perguntas, ideias e novidades.",
+                ["Version"] = "Versão",
+                ["Version.Desc"] = "A versão do Big City Performance que você está usando.",
             },
             ["ru-RU"] = new Dictionary<string, string>
             {
@@ -394,6 +412,8 @@ namespace BigCityPerformance.Settings
                 ["WriteReport"] = "Записать отчёт о производительности",
                 ["WriteReport.Desc"] = "В течение 3 минут измеряет, на что уходит время игры, пока город работает (вторая половина идёт чуть медленнее), затем записывает короткий отчёт в BigCityPerformance.log рядом с другими журналами игры. Вставьте его в Discord или в сообщение об ошибке. Оставьте город на обычной скорости, а камеру там, где вы обычно играете.",
                 ["Discord.Desc"] = "Вопросы, идеи и новости.",
+                ["Version"] = "Версия",
+                ["Version.Desc"] = "Версия Big City Performance, которую вы используете.",
             },
             ["zh-HANS"] = new Dictionary<string, string>
             {
@@ -432,6 +452,8 @@ namespace BigCityPerformance.Settings
                 ["WriteReport"] = "生成性能报告",
                 ["WriteReport.Desc"] = "在城市运行时测量 3 分钟，看游戏的时间花在哪里（后半段会稍慢一些），然后把一份简短报告写入游戏其他日志旁边的 BigCityPerformance.log。请把它粘贴到 Discord 或错误报告中。让城市以正常速度运行，镜头放在你平时游玩的位置。",
                 ["Discord.Desc"] = "问题、想法和动态。",
+                ["Version"] = "版本",
+                ["Version.Desc"] = "你正在使用的 Big City Performance 版本。",
             },
             ["zh-HANT"] = new Dictionary<string, string>
             {
@@ -470,6 +492,8 @@ namespace BigCityPerformance.Settings
                 ["WriteReport"] = "產生效能報告",
                 ["WriteReport.Desc"] = "在城市運行時測量 3 分鐘，看遊戲的時間花在哪裡（後半段會稍慢一些），然後把一份簡短報告寫入遊戲其他日誌旁邊的 BigCityPerformance.log。請把它貼到 Discord 或錯誤回報中。讓城市以正常速度運行，鏡頭放在你平時遊玩的位置。",
                 ["Discord.Desc"] = "問題、想法和最新消息。",
+                ["Version"] = "版本",
+                ["Version.Desc"] = "你正在使用的 Big City Performance 版本。",
             },
         };
 
