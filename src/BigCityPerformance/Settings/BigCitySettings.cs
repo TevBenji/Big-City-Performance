@@ -89,6 +89,11 @@ namespace BigCityPerformance.Settings
         [SettingsUIHideByCondition(typeof(BigCitySettings), nameof(NoDiscordAddress))]
         public bool Discord { set => UnityEngine.Application.OpenURL(DiscordAddress); }
 
+        /// <summary>The mod's version, last on the page, so a player can see the update took (a player's ask, 9 December 2026).</summary>
+        [Exclude]
+        [SettingsUISection(Section, HelpGroup)]
+        public string Version => typeof(Mod).Assembly.GetName().Version.ToString(3);
+
         public bool PeopleUnlimited() => !LimitPeople;
 
         public bool LimitChosenForYou() => !LimitPeople || AutoLimit;
@@ -123,7 +128,7 @@ namespace BigCityPerformance.Settings
                 [GetOptionGroupLocaleID(StatusGroup)] = words[nameof(StatusGroup)],
                 [GetOptionGroupLocaleID(HelpGroup)] = words[nameof(HelpGroup)],
             };
-            foreach (string name in new[] { nameof(KeepClockRunning), nameof(ExtraSteps), nameof(LimitPeople), nameof(AutoLimit), nameof(PeopleInDetail), nameof(TurnOffPollution), nameof(WaterNoWait), nameof(ShowOnScreen), nameof(StatusPeople), nameof(StatusSpeed), nameof(StatusStops), nameof(WriteReport), nameof(ReportBug), nameof(Discord) })
+            foreach (string name in new[] { nameof(KeepClockRunning), nameof(ExtraSteps), nameof(LimitPeople), nameof(AutoLimit), nameof(PeopleInDetail), nameof(TurnOffPollution), nameof(WaterNoWait), nameof(ShowOnScreen), nameof(StatusPeople), nameof(StatusSpeed), nameof(StatusStops), nameof(WriteReport), nameof(ReportBug), nameof(Discord), nameof(Version) })
             {
                 labels[GetOptionLabelLocaleID(name)] = words[name];
                 labels[GetOptionDescLocaleID(name)] = words[name + ".Desc"];
