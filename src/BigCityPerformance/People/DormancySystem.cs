@@ -59,7 +59,8 @@ namespace BigCityPerformance.People
         private readonly HashSet<Entity> sleepingSet = new HashSet<Entity>();
         private int sleepingCitizens, frames;
         private bool afterSave, wokeForSave;
-        private EntityQuery households, waiting, asleep, removedAsleep, joblessAwake, joblessAsleep;
+        private EntityQuery households, waiting, asleep, removedAsleep, joblessAwake, joblessAsleep, visitorParameters;
+        private Game.Prefabs.PrefabSystem prefabs;
         private CountWorkplacesSystem workplaces;
 
         // Households with someone out of work who could take one of the open jobs: awake ones stay awake, sleeping ones wake
@@ -140,6 +141,8 @@ namespace BigCityPerformance.People
             citySystem = World.GetOrCreateSystemManaged<CitySystem>();
             simulation = World.GetOrCreateSystemManaged<SimulationSystem>();
             workplaces = World.GetOrCreateSystemManaged<CountWorkplacesSystem>();
+            prefabs = World.GetOrCreateSystemManaged<Game.Prefabs.PrefabSystem>();
+            visitorParameters = GetEntityQuery(ComponentType.ReadWrite<Game.Prefabs.VisitorNotificationParameterData>());
             households = GetEntityQuery(ComponentType.ReadOnly<Household>(), ComponentType.ReadOnly<PropertyRenter>(), ComponentType.ReadOnly<HouseholdCitizen>(),
                 ComponentType.Exclude<TouristHousehold>(), ComponentType.Exclude<CommuterHousehold>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
             // Not someone who has hailed a taxi: the taxi they called waits for them in particular (see AllIndoors).
@@ -205,6 +208,7 @@ namespace BigCityPerformance.People
             if (HoldClock) ReleaseClockOnceAsleep();
             if (!ready || ++frames < TopUpFrames) return;
             frames = 0;
+            StretchVisitorWait();
             if (!DevKeepRemoved) WakeRemoved();
             bool justSaved = afterSave;
             afterSave = false;
@@ -241,6 +245,23 @@ namespace BigCityPerformance.People
             else if (wanted > sleepingHouseholds.Count) Sleep(wanted - sleepingHouseholds.Count);
             if (justSaved) Mod.Logger.Info($"Back asleep after the save: {sleepingHouseholds.Count} households ({sleepingCitizens} people).");
             crowds.Update(EntityManager, waiting, endFrame.CreateCommandBuffer(), simulation.frameIndex);
+        }
+
+        /// <summary>
+        /// The game's wait before a park or other leisure place shows "No visitors", stretched by the share of households asleep
+        /// (VisitorWait), from the prefab's own value every time so the stretch never builds on itself.
+        /// </summary>
+        private void StretchVisitorWait()
+        {
+            if (visitorParameters.CalculateEntityCount() != 1) return;
+            var entity = visitorParameters.GetSingletonEntity();
+            if (!prefabs.TryGetPrefab<Game.Prefabs.VisitorNotificationParameterPrefab>(entity, out var prefab)) return;
+            int awake = households.CalculateEntityCount();
+            float days = VisitorWait.Days(prefab.m_NoVisitorsDelayDays, awake, awake + sleepingHouseholds.Count);
+            var data = EntityManager.GetComponentData<Game.Prefabs.VisitorNotificationParameterData>(entity);
+            if (System.Math.Abs(data.m_NoVisitorsDelayDays - days) < 0.001f) return;
+            data.m_NoVisitorsDelayDays = days;
+            EntityManager.SetComponentData(entity, data);
         }
 
         private void Sleep(int count)
