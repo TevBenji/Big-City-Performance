@@ -14,7 +14,7 @@ namespace BigCityPerformance.People
     /// <summary>
     /// The game's own bookkeeping keeps covering sleeping households, so the city adds up as if everyone were awake: the
     /// population count (and with it the workforce, education, ages and what households need from shops, which drive demand),
-    /// wages, residential tax, the household wealth chart and the info views that count households and citizens (education,
+    /// wages, residential tax, students' graduation, the household wealth chart and the info views that count households and citizens (education,
     /// healthcare, pollution, wealth, telecom). Each of those systems finds its households through a query; a copy of that query that also
     /// matches disabled entities takes its place. These queries only find households and citizens, so their copies add only
     /// sleepers. The two city-wide ones, the save and the clear before a load, match sleepers by type (<see cref="WithOwnSleepers"/>).
@@ -33,6 +33,16 @@ namespace BigCityPerformance.People
             wages.m_HouseholdGroup = WithSleepers(entities, wages.m_HouseholdGroup);
             var tax = world.GetOrCreateSystemManaged<TaxSystem>();
             tax.m_ResidentialTaxPayerGroup = WithSleepers(entities, tax.m_ResidentialTaxPayerGroup);
+            // Graduation: each student gets one check a day, but growing up goes by the birthday, so a child who missed its
+            // checks asleep still turned teen on time and left elementary school uneducated, for good (teens and adults never go
+            // back to it). With most of a city asleep its own children grew up unable to take any job but the uneducated ones,
+            // and once the city stopped growing, unemployment climbed while educated jobs stayed open (a player's test, 10
+            // December 2026). Graduating changes the citizen and the school's list only, no trips; the schools' own update
+            // already takes sleepers off their lists the same way.
+            // ponytail: the game only runs the update while its own query (awake students) finds someone; at least 10,000
+            // people stay awake, students among them in any city with schools.
+            var graduation = world.GetOrCreateSystemManaged<GraduationSystem>();
+            graduation.m_StudentQuery = WithSleepers(entities, graduation.m_StudentQuery);
             // The Household Wealth chart: with sleepers left out it showed a tenth of the city's money, and a player read it
             // as everyone going broke the moment the mod loaded (20 November 2026).
             var wealth = world.GetOrCreateSystemManaged<WealthStatisticsSystem>();
