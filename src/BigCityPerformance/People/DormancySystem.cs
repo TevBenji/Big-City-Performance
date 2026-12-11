@@ -59,7 +59,7 @@ namespace BigCityPerformance.People
         private readonly HashSet<Entity> sleepingSet = new HashSet<Entity>();
         private int sleepingCitizens, frames;
         private bool afterSave, wokeForSave;
-        private EntityQuery households, waiting, asleep, removedAsleep, joblessAwake, joblessAsleep, visitorParameters;
+        private EntityQuery households, waiting, asleep, removedAsleep, joblessAwake, joblessAsleep, visitorParameters, birthParameters;
         private Game.Prefabs.PrefabSystem prefabs;
         private CountWorkplacesSystem workplaces;
 
@@ -143,6 +143,7 @@ namespace BigCityPerformance.People
             workplaces = World.GetOrCreateSystemManaged<CountWorkplacesSystem>();
             prefabs = World.GetOrCreateSystemManaged<Game.Prefabs.PrefabSystem>();
             visitorParameters = GetEntityQuery(ComponentType.ReadWrite<Game.Prefabs.VisitorNotificationParameterData>());
+            birthParameters = GetEntityQuery(ComponentType.ReadWrite<Game.Prefabs.CitizenParametersData>());
             households = GetEntityQuery(ComponentType.ReadOnly<Household>(), ComponentType.ReadOnly<PropertyRenter>(), ComponentType.ReadOnly<HouseholdCitizen>(),
                 ComponentType.Exclude<TouristHousehold>(), ComponentType.Exclude<CommuterHousehold>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
             // Not someone who has hailed a taxi: the taxi they called waits for them in particular (see AllIndoors).
@@ -227,6 +228,7 @@ namespace BigCityPerformance.People
                 }
                 else if (sleepingHouseholds.Count > 0 || crowds.Asleep > 0) WakeAll();
                 StretchVisitorWait(total - sleepingHouseholds.Count, total);
+                StretchBirthRate(total - sleepingHouseholds.Count, total);
                 return;
             }
             float awake = (float)limit / people;
@@ -244,6 +246,7 @@ namespace BigCityPerformance.People
             if (over > System.Math.Max(10, wanted / 50)) WakeLongestAsleep(DevWakeAtOnce ? over : System.Math.Min(over, MostWokenPerTopUp));
             else if (wanted > sleepingHouseholds.Count) Sleep(wanted - sleepingHouseholds.Count);
             StretchVisitorWait(total - sleepingHouseholds.Count, total);
+            StretchBirthRate(total - sleepingHouseholds.Count, total);
             if (justSaved) Mod.Logger.Info($"Back asleep after the save: {sleepingHouseholds.Count} households ({sleepingCitizens} people).");
             crowds.Update(EntityManager, waiting, endFrame.CreateCommandBuffer(), simulation.frameIndex);
         }
@@ -263,6 +266,28 @@ namespace BigCityPerformance.People
             var data = EntityManager.GetComponentData<Game.Prefabs.VisitorNotificationParameterData>(entity);
             if (System.Math.Abs(data.m_NoVisitorsDelayDays - days) < 0.001f) return;
             data.m_NoVisitorsDelayDays = days;
+            EntityManager.SetComponentData(entity, data);
+        }
+
+        /// <summary>Dev only: the game's own birth rates whoever sleeps, as before 0.3.28 (for comparing).</summary>
+        internal static bool DevOldBirths = false;
+
+        /// <summary>
+        /// The game's birth rates raised by the share of households asleep (BirthRate), from the prefab's own values every time,
+        /// like the visitor wait above and at the same moment: stretched before the clock starts after a load, the game's own
+        /// again once everyone is awake. Only the game's birth system reads these two rates.
+        /// </summary>
+        private void StretchBirthRate(int awake, int total)
+        {
+            if (birthParameters.CalculateEntityCount() != 1) return;
+            var entity = birthParameters.GetSingletonEntity();
+            if (!prefabs.TryGetPrefab<Game.Prefabs.CitizenParametersPrefab>(entity, out var prefab) || prefab == null) return;
+            float stretch = DevOldBirths ? 1f : BirthRate.Stretch(awake, total);
+            float baseRate = prefab.m_BaseBirthRate * stretch, bonus = prefab.m_AdultFemaleBirthRateBonus * stretch;
+            var data = EntityManager.GetComponentData<Game.Prefabs.CitizenParametersData>(entity);
+            if (System.Math.Abs(data.m_BaseBirthRate - baseRate) < 1e-5f && System.Math.Abs(data.m_AdultFemaleBirthRateBonus - bonus) < 1e-5f) return;
+            data.m_BaseBirthRate = baseRate;
+            data.m_AdultFemaleBirthRateBonus = bonus;
             EntityManager.SetComponentData(entity, data);
         }
 
