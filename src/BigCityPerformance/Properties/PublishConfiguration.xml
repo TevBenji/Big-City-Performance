@@ -118,9 +118,9 @@ Ships with **Harmony 2.2.2** by Andreas Pardeike (MIT). The project layout start
 	<!--At most 10, each under 2.1 MB: Paradox Mods refuses more-->
 	<Screenshot Value="Properties/Screenshots/01.png" />
 	<Tag Value="Code Mod" />
-	<ModVersion Value="0.3.27" />
+	<ModVersion Value="0.3.28" />
 	<GameVersion Value="1.7.*" />
-	<ChangeLog Value="- Children finish school again with most of the city asleep. Sleeping students missed the game's daily graduation check but still grew up on time, so many left school uneducated and could only take uneducated jobs: unemployment slowly rose while educated jobs stayed open, most of all in a city that had stopped growing." />
+	<ChangeLog Value="- Babies again with most of the city asleep. The game only gives awake households their chance of a baby, while children still grow up on time, so a city with most households asleep slowly ran out of children. Awake households now have babies faster by the share asleep (up to ten times), so the city as a whole has as many as with everyone awake." />
 	<!--The forum thread whose replies show as the Discussion on the mod page-->
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/mod-big-city-performance-million-person-cities-at-full-speed-discussion-feedback.1949141/" />
 	<ExternalLink Type="github" Url="https://github.com/TevBenji/Big-City-Performance" />
