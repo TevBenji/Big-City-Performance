@@ -144,11 +144,8 @@ namespace BigCityPerformance.People
             prefabs = World.GetOrCreateSystemManaged<Game.Prefabs.PrefabSystem>();
             visitorParameters = GetEntityQuery(ComponentType.ReadWrite<Game.Prefabs.VisitorNotificationParameterData>());
             birthParameters = GetEntityQuery(ComponentType.ReadWrite<Game.Prefabs.CitizenParametersData>());
-            // Not a household moving away: it keeps its home until the game has taken it off the building, and asleep it never
-            // got that far, nor set off (see WakeMovingAway).
             households = GetEntityQuery(ComponentType.ReadOnly<Household>(), ComponentType.ReadOnly<PropertyRenter>(), ComponentType.ReadOnly<HouseholdCitizen>(),
-                ComponentType.Exclude<TouristHousehold>(), ComponentType.Exclude<CommuterHousehold>(), ComponentType.Exclude<MovingAway>(),
-                ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
+                ComponentType.Exclude<TouristHousehold>(), ComponentType.Exclude<CommuterHousehold>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
             // Not someone who has hailed a taxi: the taxi they called waits for them in particular (see AllIndoors).
             waiting = GetEntityQuery(ComponentType.ReadOnly<Human>(), ComponentType.ReadOnly<Resident>(), ComponentType.ReadOnly<HumanCurrentLane>(),
                 ComponentType.Exclude<CurrentVehicle>(), ComponentType.Exclude<RideNeeder>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
@@ -316,7 +313,10 @@ namespace BigCityPerformance.People
                         if (sleepingSet.Contains(household)) continue;
                         var members = EntityManager.GetBuffer<HouseholdCitizen>(household, true);
                         walkers.Clear();
-                        if (keptForWork.Contains(household) || !AllIndoors(members, walkers) || HasAdultLearner(members)) continue;
+                        // Not a household moving away: it keeps its home until the game has taken it off the building, and asleep
+                        // it never got that far, nor set off (see WakeMovingAway).
+                        if (keptForWork.Contains(household) || EntityManager.HasComponent<MovingAway>(household) || !AllIndoors(members, walkers)
+                            || HasAdultLearner(members)) continue;
                         batch.Add(household);
                         for (int at = 0; at < members.Length; at++) batch.Add(members[at].m_Citizen);
                         batch.AddRange(walkers);
@@ -427,7 +427,7 @@ namespace BigCityPerformance.People
         /// <summary>
         /// Wakes sleeping households the game has told to move away. Asleep, the game never takes them off their building nor
         /// sends them off, so they stayed, homes and all: a household the game tags in the same frame it goes to sleep gets past
-        /// the sleep query (test run, 12 December 2026: 3 sleepers tagged, then 14 a window later). The tag is on the household
+        /// the check in Sleep (test run, 12 December 2026: 3 sleepers tagged, then 14 a window later). The tag is on the household
         /// only, so its members and walkers wake with it. One not in the list (asleep some other way) wakes the same, without
         /// counting as a sleeper.
         /// </summary>
