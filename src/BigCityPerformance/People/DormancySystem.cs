@@ -59,7 +59,7 @@ namespace BigCityPerformance.People
         private readonly HashSet<Entity> sleepingSet = new HashSet<Entity>();
         private int sleepingCitizens, frames;
         private bool afterSave, wokeForSave;
-        private EntityQuery households, waiting, asleep, removedAsleep, joblessAwake, joblessAsleep, visitorParameters, birthParameters;
+        private EntityQuery households, waiting, asleep, removedAsleep, movingAsleep, joblessAwake, joblessAsleep, visitorParameters, birthParameters;
         private Game.Prefabs.PrefabSystem prefabs;
         private CountWorkplacesSystem workplaces;
 
@@ -144,8 +144,11 @@ namespace BigCityPerformance.People
             prefabs = World.GetOrCreateSystemManaged<Game.Prefabs.PrefabSystem>();
             visitorParameters = GetEntityQuery(ComponentType.ReadWrite<Game.Prefabs.VisitorNotificationParameterData>());
             birthParameters = GetEntityQuery(ComponentType.ReadWrite<Game.Prefabs.CitizenParametersData>());
+            // Not a household moving away: it keeps its home until the game has taken it off the building, and asleep it never
+            // got that far, nor set off (see WakeMovingAway).
             households = GetEntityQuery(ComponentType.ReadOnly<Household>(), ComponentType.ReadOnly<PropertyRenter>(), ComponentType.ReadOnly<HouseholdCitizen>(),
-                ComponentType.Exclude<TouristHousehold>(), ComponentType.Exclude<CommuterHousehold>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
+                ComponentType.Exclude<TouristHousehold>(), ComponentType.Exclude<CommuterHousehold>(), ComponentType.Exclude<MovingAway>(),
+                ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
             // Not someone who has hailed a taxi: the taxi they called waits for them in particular (see AllIndoors).
             waiting = GetEntityQuery(ComponentType.ReadOnly<Human>(), ComponentType.ReadOnly<Resident>(), ComponentType.ReadOnly<HumanCurrentLane>(),
                 ComponentType.Exclude<CurrentVehicle>(), ComponentType.Exclude<RideNeeder>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
@@ -159,6 +162,12 @@ namespace BigCityPerformance.People
             {
                 All = new[] { ComponentType.ReadOnly<Disabled>(), ComponentType.ReadOnly<Deleted>() },
                 Any = new[] { ComponentType.ReadOnly<Household>(), ComponentType.ReadOnly<Citizen>(), ComponentType.ReadOnly<Human>() },
+                Options = EntityQueryOptions.IncludeDisabledEntities,
+            });
+            movingAsleep = GetEntityQuery(new EntityQueryDesc
+            {
+                All = new[] { ComponentType.ReadOnly<Disabled>(), ComponentType.ReadOnly<Household>(), ComponentType.ReadOnly<MovingAway>() },
+                None = new[] { ComponentType.ReadOnly<Deleted>() },
                 Options = EntityQueryOptions.IncludeDisabledEntities,
             });
             // People the game's job search would send looking for work: no job, not at school, not ill. Asleep, also not already
@@ -210,6 +219,7 @@ namespace BigCityPerformance.People
             if (!ready || ++frames < TopUpFrames) return;
             frames = 0;
             if (!DevKeepRemoved) WakeRemoved();
+            WakeMovingAway();
             bool justSaved = afterSave;
             afterSave = false;
             int limit = Limit;
@@ -389,11 +399,16 @@ namespace BigCityPerformance.People
             sleepingSet.Remove(household);
             if (!EntityManager.Exists(household)) return;
             ForgetSleepShopping(household);
+            sleepingCitizens -= AddWithMembers(household, batch);
+        }
+
+        /// <summary>Adds a household, its members and their walkers asleep on foot to <paramref name="batch"/>: how many members.</summary>
+        private int AddWithMembers(Entity household, List<Entity> batch)
+        {
             batch.Add(household);
             // Remembered from an earlier frame, so it may have been changed since (see StopCrowds' give-up): woken as it is.
-            if (!EntityManager.HasBuffer<HouseholdCitizen>(household)) return;
+            if (!EntityManager.HasBuffer<HouseholdCitizen>(household)) return 0;
             var members = EntityManager.GetBuffer<HouseholdCitizen>(household, true);
-            sleepingCitizens -= members.Length;
             for (int at = 0; at < members.Length; at++)
             {
                 var citizen = members[at].m_Citizen;
@@ -403,6 +418,36 @@ namespace BigCityPerformance.People
                 var walker = EntityManager.GetComponentData<CurrentTransport>(citizen).m_CurrentTransport;
                 if (EntityManager.Exists(walker) && EntityManager.HasComponent<Disabled>(walker)) batch.Add(walker);
             }
+            return members.Length;
+        }
+
+        /// <summary>For the test runner: households woken because they were moving away, since the game started.</summary>
+        internal static int WokenMovingAway;
+
+        /// <summary>
+        /// Wakes sleeping households the game has told to move away. Asleep, the game never takes them off their building nor
+        /// sends them off, so they stayed, homes and all: a household the game tags in the same frame it goes to sleep gets past
+        /// the sleep query (test run, 12 December 2026: 3 sleepers tagged, then 14 a window later). The tag is on the household
+        /// only, so its members and walkers wake with it. One not in the list (asleep some other way) wakes the same, without
+        /// counting as a sleeper.
+        /// </summary>
+        private void WakeMovingAway()
+        {
+            if (movingAsleep.IsEmptyIgnoreFilter) return;
+            var ours = new HashSet<Entity>();
+            var batch = new List<Entity>();
+            using (var stuck = movingAsleep.ToEntityArray(Allocator.Temp))
+            {
+                WokenMovingAway += stuck.Length;
+                foreach (var household in stuck)
+                {
+                    if (sleepingSet.Contains(household)) ours.Add(household);
+                    else AddWithMembers(household, batch);
+                }
+            }
+            if (ours.Count > 0) WakeLongestAsleep(0, ours);
+            if (batch.Count == 0) return;
+            using (var array = new NativeArray<Entity>(batch.ToArray(), Allocator.Temp)) endFrame.CreateCommandBuffer().RemoveComponent<Disabled>(array);
         }
 
         /// <summary>
