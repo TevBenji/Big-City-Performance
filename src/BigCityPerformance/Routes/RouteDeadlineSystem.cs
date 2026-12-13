@@ -57,8 +57,11 @@ namespace BigCityPerformance.Routes
             var dormancy = People.DormancySystem.Instance;
             Mod.Logger.Info($"Status: game speed {(simulation.frameIndex - statusFrame) / 60f / seconds:F2}x of normal (speed button {simulation.selectedSpeed}), {statusFrames / seconds:F0} fps; "
                 + $"route requests waiting {results.pendingRequestCount + setup.pendingRequestCount}, deadline stretch {Stretch}, search throttle {Throttle.Level}; "
-                + (dormancy == null ? "" : $"asleep {dormancy.SleepingHouseholds} households ({dormancy.SleepingCitizens} people), {dormancy.SleepingAtStops} at stops; ")
-                + $"sleepers' shopping last game hour {People.ShopTwin.LastSales} sales ({People.ShopTwin.LastSpent} money).");
+                + (dormancy == null ? "" : $"asleep {dormancy.SleepingHouseholds} households ({dormancy.SleepingCitizens} people), {dormancy.SleepingAtStops} at stops; "
+                    + $"woken to leave since the game started: no adults {People.DormancySystem.WokenToLeave[1]}, unhappy {People.DormancySystem.WokenToLeave[2]}, "
+                    + $"no money {People.DormancySystem.WokenToLeave[3]}, rent above income {People.DormancySystem.WokenToLeave[4]} (kept awake to leave now {dormancy.KeptToLeave}); ")
+                + $"sleepers' shopping last game hour {People.ShopTwin.LastSales} sales ({People.ShopTwin.LastSpent} money); "
+                + Diagnostics.MovedAwayLog.LastMonth(World.GetOrCreateSystemManaged<CityStatisticsSystem>()) + ".");
             statusStart = now;
             statusFrame = simulation.frameIndex;
             statusFrames = 0;

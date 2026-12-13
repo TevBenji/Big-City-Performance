@@ -714,6 +714,9 @@ namespace BigCityPerformance.People
             try { SleeperBookkeeping.ApplyToOtherMods(World); }
             catch (System.Exception exception) { Mod.Logger.Error(exception, "Big City Performance: other mods' household queries failed"); }
             RemoveLeftovers();
+            if (!ready) return;
+            try { Diagnostics.MovedAwayLog.Write(World); }
+            catch (System.Exception exception) { Mod.Logger.Error(exception, "Big City Performance: the moved-away history failed"); }
         }
 
         [Preserve]
