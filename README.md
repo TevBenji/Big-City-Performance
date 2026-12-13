@@ -3,7 +3,7 @@
 <img align="right" src="src/BigCityPerformance/Properties/Thumbnail.png" alt="Big City Performance" width="260">
 
 <a href="https://mods.paradoxplaza.com/mods/166756/Windows"><img alt="Paradox Mods: Big City Performance" src="https://img.shields.io/badge/Paradox%20Mods-Big%20City%20Performance-2ea44f"></a>
-<img alt="Version" src="https://img.shields.io/badge/version-0.3.29-1f6feb">
+<img alt="Version" src="https://img.shields.io/badge/version-0.3.30-1f6feb">
 <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/badge/licence-GPL--3.0-c2410c"></a>
 <img alt="Game version" src="https://img.shields.io/badge/Cities%3A%20Skylines%20II-1.7-0e7490">
 
@@ -65,6 +65,9 @@ Two things, and neither is the frame rate.
   city nine tenths asleep): the city as a whole has as many children as with everyone awake.
 - A household moving away never goes to sleep, and one that does in the same moment it's told to leave wakes again, so it
   leaves its home and the city instead of staying put, asleep.
+- Sleepers use up their goods at home as they would awake, and one the game would move out (no money left, rent above its
+  income, no adults, very unhappy) wakes to go, in place of its turn awake, so a city keeps its usual comings and goings
+  instead of piling up people out of work.
 - At overloaded stops, only the first hundred people at each place stay awake. The rest wait asleep and wake in turn as
   the ones in front board. A crowd of 1,900 at one stop is no longer 1,900 people stepping around each other and asking
   for new routes. People in a group (a family out together, or someone with their pet) always stay awake. Anyone asleep
