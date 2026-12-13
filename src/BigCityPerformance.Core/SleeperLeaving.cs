@@ -32,6 +32,16 @@ namespace BigCityPerformance.Core
         /// <summary>The game moves a household out when its money, goods and income together are below this.</summary>
         public const long BrokeBelow = -1000;
 
+        /// <summary>
+        /// How many sleepers may wake to leave this top-up: half the turns awake due now at most, so a wave of them spreads out
+        /// and the other sleepers keep taking turns (on the 1M save, 2 game days of goods used up at once took nearly every turn,
+        /// 12 December 2026); within the top-up's batch after the job hunters; and never more kept awake to leave than an eighth
+        /// of the households awake, a share of their own so job hunters can't fill it.
+        /// </summary>
+        public static int MostToWake(double turnsDue, int mostPerTopUp, int wokenForWork, int awakeHouseholds, int keptToLeave) =>
+            System.Math.Max(0, System.Math.Min(System.Math.Min(mostPerTopUp - wokenForWork, (int)System.Math.Max(0, turnsDue) / 2),
+                awakeHouseholds / 8 - keptToLeave));
+
         /// <summary>Goods at home a household uses up in <paramref name="frames"/>, at <paramref name="perDay"/> a game day.</summary>
         public static int GoodsUsed(float perDay, uint frames) =>
             perDay <= 0f ? 0 : (int)System.Math.Min(int.MaxValue, System.Math.Round((double)perDay * frames / FramesPerDay));

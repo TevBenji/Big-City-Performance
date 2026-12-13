@@ -99,8 +99,9 @@ namespace BigCityPerformance.People
             int checks = (int)System.Math.Min(checksDue, sleepingHouseholds.Count);
             checksDue -= checks;
             if (checks == 0) return;
-            // Like the job hunters: a batch at a time, and never more kept awake than a quarter of the households awake.
-            int most = System.Math.Min(MostWokenPerTopUp - wakeForWork.Count, awakeHouseholds / 4 - keptForWork.Count - keptToLeave.Count);
+            // The turns Rotate will find due in this top-up.
+            double turnsDue = rotationDue + sleepingHouseholds.Count * (double)elapsed / (RotationDays * FramesPerDay);
+            int most = SleeperLeaving.MostToWake(turnsDue, MostWokenPerTopUp, wakeForWork.Count, awakeHouseholds, keptToLeave.Count);
             var economy = economyParameters.GetSingleton<EconomyParameterData>();
             var taxRates = taxes.GetTaxRates();
             EntityManager.CompleteDependencyBeforeRO<Worker>();
@@ -136,7 +137,7 @@ namespace BigCityPerformance.People
             if (members.Length == 0) return LeaveReason.None;
             var data = EntityManager.GetComponentData<Household>(household);
             var resources = EntityManager.GetBuffer<Resources>(household, true);
-            if (data.m_Resources > 0 && now != since)
+            if (data.m_Resources > 0 && now > since)
             {
                 float perDay = HouseholdBehaviorSystem.GetConsumptionMultiplier(economy.m_ResourceConsumptionMultiplier, EconomyUtils.GetHouseholdTotalWealth(data, resources))
                     * economy.m_ResourceConsumptionPerCitizen * members.Length * HouseholdBehaviorSystem.kUpdatesPerDay;
@@ -170,6 +171,49 @@ namespace BigCityPerformance.People
             if (!DevOldLeaving && !economyParameters.IsEmptyIgnoreFilter)
                 UseUpGoods(household, simulation.frameIndex, economyParameters.GetSingleton<EconomyParameterData>(), default, judge: false);
             goodsUsedAt.Remove(household);
+        }
+
+        /// <summary>
+        /// Goods used up to now for every sleeper, with one look-up of the parameters: before all wake at once (<see cref="WakeAll"/>),
+        /// and before a save, which writes sleepers as ordinary households that load awake.
+        /// </summary>
+        private void UseUpAllGoods()
+        {
+            if (DevOldLeaving || goodsUsedAt.Count == 0 || economyParameters.IsEmptyIgnoreFilter) return;
+            uint now = simulation.frameIndex;
+            var economy = economyParameters.GetSingleton<EconomyParameterData>();
+            foreach (var household in sleepingHouseholds)
+                if (goodsUsedAt.ContainsKey(household)) UseUpGoods(household, now, economy, default, judge: false);
+        }
+
+        /// <summary>The front of the sleeping list just woke: the look carries on from the same household, now that many places earlier.</summary>
+        private void FrontWoke(int count) => checkCursor = System.Math.Max(0, checkCursor - count);
+
+        /// <summary>
+        /// Takes <paramref name="set"/> out of the sleeping list, in order, and moves the look back by the ones taken from before
+        /// it, so nobody after them is skipped.
+        /// </summary>
+        private void RemoveFromSleeping(HashSet<Entity> set)
+        {
+            int kept = 0, before = 0;
+            for (int index = 0; index < sleepingHouseholds.Count; index++)
+            {
+                var household = sleepingHouseholds[index];
+                if (set.Contains(household)) { if (index < checkCursor) before++; continue; }
+                sleepingHouseholds[kept++] = household;
+            }
+            sleepingHouseholds.RemoveRange(kept, sleepingHouseholds.Count - kept);
+            checkCursor = System.Math.Max(0, checkCursor - before);
+        }
+
+        /// <summary>
+        /// A sleeper about to buy something (<see cref="ShopTwin"/>): its goods used up to now first, so what it buys isn't used up
+        /// for the hours before it bought it.
+        /// </summary>
+        internal void SettleGoods(Entity household)
+        {
+            if (DevOldLeaving || !goodsUsedAt.ContainsKey(household) || economyParameters.IsEmptyIgnoreFilter) return;
+            UseUpGoods(household, simulation.frameIndex, economyParameters.GetSingleton<EconomyParameterData>(), default, judge: false);
         }
 
         /// <summary>The households woken to leave at this top-up's turns: kept awake from now, a home search started for rent.</summary>

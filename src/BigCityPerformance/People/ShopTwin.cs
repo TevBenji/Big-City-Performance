@@ -194,7 +194,12 @@ namespace BigCityPerformance.People
                         m_Resource = shop.Resource,
                         m_Amount = amount,
                     });
-                    if (entities.HasComponent<Household>(buyer)) buyers.Add((buyer, entities.GetComponentData<Household>(buyer).m_Resources, shop.Resource, amount));
+                    if (entities.HasComponent<Household>(buyer))
+                    {
+                        // Its goods used up to now before the sale adds to them (and before they're noted, to spot a sale turned down).
+                        DormancySystem.Instance?.SettleGoods(buyer);
+                        buyers.Add((buyer, entities.GetComponentData<Household>(buyer).m_Resources, shop.Resource, amount));
+                    }
                     sales++;
                     spent += (long)(amount * price);
                 }

@@ -393,7 +393,7 @@ namespace BigCityPerformance.People
             {
                 // Before they leave the list, so the shopping turn stays with the household after the last buyer.
                 ShopTwin.LeaveTheList(sleepingHouseholds, first);
-                sleepingHouseholds.RemoveAll(first.Contains);
+                RemoveFromSleeping(first);
                 foreach (var household in first) AddToWake(household, batch);
                 count -= first.Count;
             }
@@ -401,6 +401,7 @@ namespace BigCityPerformance.People
             for (int index = 0; index < count; index++) AddToWake(sleepingHouseholds[index], batch);
             sleepingHouseholds.RemoveRange(0, count);
             ShopTwin.LeftTheFront(count);
+            FrontWoke(count);
             if (batch.Count == 0) return;
             using (var array = new NativeArray<Entity>(batch.ToArray(), Allocator.Temp)) endFrame.CreateCommandBuffer().RemoveComponent<Disabled>(array);
         }
@@ -470,8 +471,9 @@ namespace BigCityPerformance.People
         /// (a player's report, 29 November 2026: 16.9% out of work with 2,860 jobs open). As in the game, someone counts if
         /// they're a teen or an adult and their household isn't moving away, and only for a job open at or below their
         /// education. Never more than the open jobs: awake job hunters take them first, as they're already looking, then
-        /// sleepers. And never more than a quarter of the households the limit keeps awake: at a low limit the open jobs can
-        /// outnumber them, and a job nobody can get to stays open, so without it the ones kept for work could fill the limit.
+        /// sleepers. And never more than an eighth of the households the limit keeps awake, kept and woken together: at a low
+        /// limit the open jobs can outnumber them, and a job nobody can get to stays open, so without it the ones kept for work
+        /// could fill the limit. Households woken to leave have another eighth of their own (see CheckSleepers).
         /// </summary>
         private void FindJobHunters(int awakeHouseholds)
         {
@@ -482,7 +484,7 @@ namespace BigCityPerformance.People
             var free = workplaces.GetFreeWorkplaces();
             var open = new int[5];
             for (int level = 0; level < open.Length; level++) open[level] = System.Math.Max(0, free[level]);
-            int most = awakeHouseholds / 4;
+            int most = awakeHouseholds / 8;
             FindJobHunters(joblessAwake, open, keptForWork, most, asleep: false);
             // A batch at a time, like any other wake (MostWokenPerTopUp).
             FindJobHunters(joblessAsleep, open, wakeForWork, System.Math.Min(MostWokenPerTopUp, most - keptForWork.Count), asleep: true);
@@ -545,7 +547,7 @@ namespace BigCityPerformance.People
                 if (gone.Count > 0)
                 {
                     ShopTwin.LeaveTheList(sleepingHouseholds, gone);
-                    sleepingHouseholds.RemoveAll(gone.Contains);
+                    RemoveFromSleeping(gone);
                 }
                 // ponytail: someone woken here from a stop's queue stays in it until their turn, skipped then as gone; the count
                 // at stops is that much high until then.
@@ -587,6 +589,7 @@ namespace BigCityPerformance.People
         /// </summary>
         internal void ForgetSleepersShopping()
         {
+            UseUpAllGoods();
             foreach (var household in sleepingHouseholds) if (EntityManager.Exists(household)) ForgetSleepShopping(household);
         }
 
@@ -648,6 +651,7 @@ namespace BigCityPerformance.People
         /// asleep at stops) once the households have woken a batch at a time.</summary>
         internal void WakeAll()
         {
+            UseUpAllGoods();
             Forget();
             // Everyone with the tag, not only the ones this system remembers: the game never disables anything itself, so
             // nobody can be left asleep by a slip in the bookkeeping.
