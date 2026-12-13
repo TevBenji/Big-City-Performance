@@ -5,9 +5,9 @@ namespace BigCityPerformance.Core
     public static class TurnsAwake
     {
         /// <summary>
-        /// How many households wake this top-up, those woken for work among them, out of the turns <paramref name="due"/> (which
-        /// builds up with game time). Woken for work, a household takes its turn early: as many fewer of the longest asleep wake,
-        /// now or, when more wake for work than turns are due, in the top-ups after, so waking for work adds no turns.
+        /// How many households wake this top-up, those woken for work or to leave among them, out of the turns <paramref name="due"/>
+        /// (which builds up with game time). Woken early, a household takes its turn early: as many fewer of the longest asleep wake,
+        /// now or, when more wake for work than turns are due, in the top-ups after, so waking early adds no turns.
         /// </summary>
         public static int Wake(ref double due, int sleeping, int wokenForWork)
         {

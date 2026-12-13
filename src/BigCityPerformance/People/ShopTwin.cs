@@ -206,12 +206,12 @@ namespace BigCityPerformance.People
         }
 
         /// <summary>
-        /// Sleepers use up what they buy. A sale moves its price from the buyer's money to its goods at home, and the game uses goods
-        /// up only for households awake, so every purchase a sleeper made stayed in its home: days of shopping, counted in the
-        /// Household Wealth chart (a player's chart went from 50 million to 2.4 billion, 21 November 2026). So each buyer's goods go
-        /// back to what they were before the sale: the money is spent, as an awake household's goods would have been used up. Only
-        /// what the sale added: goods count with money when the game decides whether a household can afford to stay, and taking
-        /// all of them moved out tens of thousands of households in debt in a test city (22 November 2026).
+        /// A sale moves its price from the buyer's money to its goods at home, as for any household, and the sleeper uses them up
+        /// at the game's rate (<see cref="DormancySystem"/>'s look at sleepers). Before 0.3.30 the game used goods up only for
+        /// households awake, so every purchase a sleeper made stayed in its home (a player's Household Wealth chart went from 50
+        /// million to 2.4 billion, 21 November 2026), and each buyer's goods went back to what they were before the sale; that
+        /// left the goods it fell asleep with untouched, so a sleeper in debt never ran short. A sale the game turned down still
+        /// comes off the sleepers' record of what they bought.
         /// </summary>
         private static void Postfix(ResourceBuyerSystem __instance)
         {
@@ -230,7 +230,7 @@ namespace BigCityPerformance.People
                     if (boughtByHour.TryGetValue(resource, out var bought)) bought[boughtSlot] -= amount;
                     continue;
                 }
-                if (DormancySystem.DevKeepGoods) continue;
+                if (!DormancySystem.DevOldLeaving) continue;
                 household.m_Resources = goodsBefore;
                 entities.SetComponentData(buyer, household);
             }

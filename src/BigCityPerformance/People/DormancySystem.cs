@@ -182,6 +182,7 @@ namespace BigCityPerformance.People
                     ComponentType.ReadOnly<HasJobSeeker>(), ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Temp>() },
                 Options = EntityQueryOptions.IncludeDisabledEntities,
             });
+            CreateLeaving();
             SleeperBookkeeping.Apply(World);
         }
 
@@ -245,6 +246,7 @@ namespace BigCityPerformance.People
                 topUpsToJobLook = TopUpsPerJobLook;
                 FindJobHunters(total - wanted);
             }
+            CheckSleepers(total - wanted);
             Rotate();
             // A higher limit (the setting, or the automatic limit finding room) wakes only the difference, longest asleep first:
             // waking everyone for every change churned the whole city (test run, 7 November 2026). A little slack, so drift in the
@@ -300,6 +302,7 @@ namespace BigCityPerformance.People
 
         private void Sleep(int count)
         {
+            uint now = simulation.frameIndex;
             var batch = new List<Entity>();
             var walkers = new List<Entity>();
             using (var found = households.ToEntityArray(Allocator.Temp))
@@ -316,17 +319,19 @@ namespace BigCityPerformance.People
                         // Not a household moving away: it keeps its home until the game has taken it off the building, and asleep
                         // it never got that far, nor set off (see WakeMovingAway).
                         if (keptForWork.Contains(household) || EntityManager.HasComponent<MovingAway>(household) || !AllIndoors(members, walkers)
-                            || HasAdultLearner(members)) continue;
+                            || HasAdultLearner(members) || KeptToLeaveAwake(household, now)) continue;
                         batch.Add(household);
                         for (int at = 0; at < members.Length; at++) batch.Add(members[at].m_Citizen);
                         batch.AddRange(walkers);
                         sleepingCitizens += members.Length;
                         sleepingHouseholds.Add(household);
                         sleepingSet.Add(household);
+                        goodsUsedAt[household] = SleepStart(now);
                         count--;
                     }
             }
             if (batch.Count == 0) return;
+            devBackdate = false;
             // Through the game's end-of-frame command buffer, as its own systems change entities: never in the middle of a frame,
             // while its jobs may still be reading them (doing it directly crashed the game, test run 7 November 2026).
             var commands = endFrame.CreateCommandBuffer();
@@ -357,13 +362,20 @@ namespace BigCityPerformance.People
             lastRotation = now;
             float rotationFrames = RotationDays * FramesPerDay;
             // Paused, or a jump (a city just loaded): nothing due. The ones found for work wait for the next look.
-            if (elapsed == 0 || elapsed > rotationFrames || sleepingHouseholds.Count == 0) { wakeForWork.Clear(); return; }
+            if (elapsed == 0 || elapsed > rotationFrames || sleepingHouseholds.Count == 0) { wakeForWork.Clear(); wakeToLeave.Clear(); return; }
             rotationDue += sleepingHouseholds.Count * (double)elapsed / rotationFrames;
-            // Woken for work, they take their turn early: as many fewer of the longest asleep wake, now or, when more wake for
-            // work than turns are due, in the next top-ups (code review, 29 November 2026).
-            int count = TurnsAwake.Wake(ref rotationDue, sleepingHouseholds.Count, wakeForWork.Count);
+            // Woken for work or to leave, they take their turn early: as many fewer of the longest asleep wake, now or, when more
+            // wake early than turns are due, in the next top-ups (code review, 29 November 2026).
+            int count = TurnsAwake.Wake(ref rotationDue, sleepingHouseholds.Count, wakeForWork.Count + wakeToLeave.Count);
             WokenForWork += wakeForWork.Count;
-            WakeLongestAsleep(count, wakeForWork);
+            var early = wakeForWork;
+            if (wakeToLeave.Count > 0)
+            {
+                early = new HashSet<Entity>(wakeForWork);
+                early.UnionWith(wakeToLeave.Keys);
+            }
+            WakeLongestAsleep(count, early);
+            WokenToLeaveNow(now);
             // Kept awake until the next look, like the job hunters found awake: put back to sleep at the next top-up, some
             // would have slept again before their turn to look for work came round (code review, 29 November 2026).
             keptForWork.UnionWith(wakeForWork);
@@ -397,7 +409,8 @@ namespace BigCityPerformance.People
         private void AddToWake(Entity household, List<Entity> batch)
         {
             sleepingSet.Remove(household);
-            if (!EntityManager.Exists(household)) return;
+            if (!EntityManager.Exists(household)) { goodsUsedAt.Remove(household); return; }
+            UseUpGoodsOnWaking(household);
             ForgetSleepShopping(household);
             sleepingCitizens -= AddWithMembers(household, batch);
         }
@@ -519,6 +532,7 @@ namespace BigCityPerformance.People
                     if (sleepingSet.Remove(entity))
                     {
                         gone.Add(entity);
+                        goodsUsedAt.Remove(entity);
                         if (EntityManager.HasBuffer<HouseholdCitizen>(entity)) sleepingCitizens -= EntityManager.GetBuffer<HouseholdCitizen>(entity, true).Length;
                     }
                     // A member of a household that sleeps on: it no longer counts among the sleepers.
@@ -566,8 +580,6 @@ namespace BigCityPerformance.People
             EntityManager.SetComponentData(household, data);
         }
 
-        /// <summary>Dev only: sleepers' purchases pile up in their goods at home as before 0.3.16 (for comparing).</summary>
-        internal static bool DevKeepGoods = false;
 
         /// <summary>
         /// Before a save: every sleeper's pile goes too. A save keeps sleepers as ordinary households and they load awake, where
@@ -661,6 +673,7 @@ namespace BigCityPerformance.People
             sleepingHouseholds.Clear();
             sleepingSet.Clear();
             sleepingCitizens = 0;
+            ForgetLeaving();
         }
 
         /// <summary>
