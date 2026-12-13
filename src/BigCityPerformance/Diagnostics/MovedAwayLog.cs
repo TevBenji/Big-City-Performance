@@ -66,13 +66,14 @@ namespace BigCityPerformance.Diagnostics
         private static string ReasonsKept(CityStatisticsSystem stats)
         {
             var lookup = stats.GetLookup();
+            var entities = stats.EntityManager;
             var notCounted = new List<string>();
             int longest = 0;
             foreach (var (name, reason) in Reasons)
             {
                 var key = new CityStatisticsSystem.StatisticsKey(StatisticType.MovedAwayReason, (int)reason);
                 if (!lookup.IsCreated || !lookup.TryGetValue(key, out var entity) || entity == Entity.Null) { notCounted.Add(name); continue; }
-                using (var data = stats.GetStatisticDataArray(StatisticType.MovedAwayReason, (int)reason)) longest = System.Math.Max(longest, data.Length);
+                if (entities.HasBuffer<CityStatistic>(entity)) longest = System.Math.Max(longest, entities.GetBuffer<CityStatistic>(entity, true).Length);
             }
             return $"The game's count by reason goes back {longest / (float)StatisticMonths.PerMonth:F1} game months"
                 + (notCounted.Count == 0 ? "" : $"; not counted by the game: {string.Join(", ", notCounted)}");
@@ -108,8 +109,10 @@ namespace BigCityPerformance.Diagnostics
             + string.Join(", ", Reasons.Select(reason => $"{reason.Name} {Recent(stats, StatisticType.MovedAwayReason, (int)reason.Reason):N0}")) + ")";
 
         /// <summary>
-        /// The newest entry's total and what has come in since it opened, from the game's buffer as it is: for a statistic kept by
-        /// the month, the month before it and the open part; for a running total, less the total a month before.
+        /// The month up to the game's last statistics tick, from its buffer as it is: for a statistic kept by the month, the newest
+        /// entry's total; for a running total, that less the total a month before. New events wait in the game's queue until the
+        /// next tick (every 8,192 frames), which adds them to the open entry and opens the next, so between ticks the open entry
+        /// holds nothing.
         /// </summary>
         private static long Recent(CityStatisticsSystem stats, StatisticType type, int parameter)
         {
@@ -120,8 +123,7 @@ namespace BigCityPerformance.Diagnostics
                 || !entities.HasBuffer<CityStatistic>(entity)) return 0;
             var buffer = entities.GetBuffer<CityStatistic>(entity, true);
             if (buffer.Length == 0) return 0;
-            var last = buffer[buffer.Length - 1];
-            double recent = last.m_TotalValue + last.m_Value;
+            double recent = buffer[buffer.Length - 1].m_TotalValue;
             if (IsCumulative(stats, type, parameter)) recent -= buffer[System.Math.Max(0, buffer.Length - 1 - StatisticMonths.PerMonth)].m_TotalValue;
             return (long)System.Math.Round(recent);
         }

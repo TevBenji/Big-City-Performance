@@ -58,13 +58,28 @@ namespace BigCityPerformance.Routes
             Mod.Logger.Info($"Status: game speed {(simulation.frameIndex - statusFrame) / 60f / seconds:F2}x of normal (speed button {simulation.selectedSpeed}), {statusFrames / seconds:F0} fps; "
                 + $"route requests waiting {results.pendingRequestCount + setup.pendingRequestCount}, deadline stretch {Stretch}, search throttle {Throttle.Level}; "
                 + (dormancy == null ? "" : $"asleep {dormancy.SleepingHouseholds} households ({dormancy.SleepingCitizens} people), {dormancy.SleepingAtStops} at stops; "
-                    + $"woken to leave since the game started: no adults {People.DormancySystem.WokenToLeave[1]}, unhappy {People.DormancySystem.WokenToLeave[2]}, "
-                    + $"no money {People.DormancySystem.WokenToLeave[3]}, rent above income {People.DormancySystem.WokenToLeave[4]} (kept awake to leave now {dormancy.KeptToLeave}); ")
-                + $"sleepers' shopping last game hour {People.ShopTwin.LastSales} sales ({People.ShopTwin.LastSpent} money); "
-                + Diagnostics.MovedAwayLog.LastMonth(World.GetOrCreateSystemManaged<CityStatisticsSystem>()) + ".");
+                    + $"woken to leave since the game started: no adults {Woken(LeaveReason.NoAdults)}, unhappy {Woken(LeaveReason.Unhappy)}, "
+                    + $"no money {Woken(LeaveReason.Broke)}, rent above income {Woken(LeaveReason.RentOverIncome)} (kept awake to leave now {dormancy.KeptToLeave}); ")
+                + $"sleepers' shopping last game hour {People.ShopTwin.LastSales} sales ({People.ShopTwin.LastSpent} money)"
+                + MovedAway() + ".");
             statusStart = now;
             statusFrame = simulation.frameIndex;
             statusFrames = 0;
+        }
+
+        private static int Woken(LeaveReason reason) => People.DormancySystem.WokenToLeave[(int)reason];
+
+        /// <summary>The moved-away part of the status line; a failure there is logged and never stops this system's update.</summary>
+        private string MovedAway()
+        {
+            var stats = World.GetExistingSystemManaged<CityStatisticsSystem>();
+            if (stats == null) return "";
+            try { return "; " + Diagnostics.MovedAwayLog.LastMonth(stats); }
+            catch (System.Exception exception)
+            {
+                Mod.Logger.Error(exception, "Big City Performance: the moved-away count failed");
+                return "";
+            }
         }
 
         [Preserve]
