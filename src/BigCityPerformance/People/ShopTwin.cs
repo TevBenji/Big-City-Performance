@@ -13,7 +13,6 @@ using HarmonyLib;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Jobs;
-using Unity.Mathematics;
 
 namespace BigCityPerformance.People
 {
@@ -23,8 +22,11 @@ namespace BigCityPerformance.People
     /// buy as awake households split it (<see cref="WeighByWhatAwakeHouseholdsBuy"/>): goods from shops, and the goods with
     /// no weight (software, telecom, financial services, media) from offices, as the game sells them. Within each, sellers get
     /// their share in proportion to their real customers this month: places awake people like get the sleepers' custom too.
-    /// It's paid in many
-    /// smaller sales, each by the next sleeping household in turn, so every household pays its share over time. Each purchase goes
+    /// Each sleeping household out of goods buys as an awake one does, as much as its money allows up to the game's most in one
+    /// go, from the seller next round a wheel on which each seller's part is its share of the money (<see cref="MoneyWheel"/>):
+    /// a sale the size of what the hour's money split into equal parts made, poorer households couldn't pay it, and the
+    /// sellers listed last (offices, then outside sellers) went without once the buyers ran out (the game's benchmark city,
+    /// 13 December 2026). Each purchase goes
     /// into the game's own sales queue as a sale with no trip, so the game itself moves the money and the goods, counts the
     /// customer and uses up the shop's service, as for any other sale. Never vehicles: a household buying one gets a new car.
     /// </summary>
@@ -36,14 +38,23 @@ namespace BigCityPerformance.People
 
         private static readonly System.Reflection.MethodInfo DependencyGetter = AccessTools.PropertyGetter(typeof(SystemBase), "Dependency");
 
-        /// <summary>At most this many sales an hour, and none smaller than <see cref="SmallestSale"/> money.</summary>
-        private const int MaxSalesPerHour = 4096;
-        private const long SmallestSale = 200;
+        /// <summary>
+        /// At most this many sales an hour. Sized as the game sizes a household's purchase, the game's benchmark city's sleepers
+        /// needed about 7,000 an hour to spend their money (4,096 left half of it unspent), and the hour's step took 66 ms at most
+        /// there (13 December 2026). ponytail: a city whose sleepers need more spends less than its budget.
+        /// </summary>
+        private const int MaxSalesPerHour = 16384;
+
+        /// <summary>
+        /// Sleepers in a row who can't afford one unit at the seller at the wheel's pointer before it's passed over for the hour.
+        /// ponytail: a fixed count; a seller passed over keeps its share unspent rather than handing it to cheaper ones.
+        /// </summary>
+        private const int PricedOutInARow = 32;
 
         private static uint lastHour = uint.MaxValue;
         private static int nextBuyer;
         private static double pickOffset;
-        private static EntityQuery awakeHouseholds, shops, offices, outsideConnections;
+        private static EntityQuery awakeHouseholds, shops, offices, outsideConnections, economyParameters;
         private static bool queriesMade;
         private static readonly HashSet<Resource> leftOut = new HashSet<Resource>();
 
@@ -66,8 +77,12 @@ namespace BigCityPerformance.People
         /// <summary>Dev only: totals since the city loaded, and a switch that stops the sleepers' shopping (for comparing).</summary>
         internal static long DevUnitsSoFar, DevSpentSoFar;
         internal static int DevSalesSoFar, DevEmptiedSoFar;
-        internal static long DevImportedSoFar;
+        internal static long DevImportedSoFar, DevBudgetSoFar;
         internal static bool DevOff = false;
+
+        /// <summary>Dev only: sleepers buy whatever goods they still have at home, as before 0.3.32 (for comparing).</summary>
+        internal static bool DevBuyWithGoods = false;
+
 
         private struct Shop
         {
@@ -76,7 +91,10 @@ namespace BigCityPerformance.People
             public long Weight;
             public int Stock;
             public bool Office;
+            /// <summary>What the seller gets for a unit: a shop the market price, an office the industrial price.</summary>
             public float Price;
+            /// <summary>The market price, which sizes a household's purchase whoever sells it.</summary>
+            public float Market;
         }
 
         /// <summary>
@@ -117,7 +135,10 @@ namespace BigCityPerformance.People
             if (first) return;
             var entities = __instance.EntityManager;
             MakeQueries(entities);
+            if (economyParameters.IsEmptyIgnoreFilter) return;
+            var economy = economyParameters.GetSingleton<EconomyParameterData>();
             long budget = HourlySpending(dormancy.SleepingHouseholds);
+            DevBudgetSoFar += budget;
             var prefabs = __instance.m_ResourceSystem.GetPrefabs();
             var found = Sellers(entities, prefabs);
             Entity importFrom = ImportSeller();
@@ -131,21 +152,14 @@ namespace BigCityPerformance.People
             // The queue was last used by the system's own jobs, finished once its dependencies are.
             ((JobHandle)DependencyGetter.Invoke(__instance, null)).Complete();
             var sleepers = dormancy.SleepingHouseholdList;
-            // Many smaller sales, each charged to the next sleeping household in turn (the turn carries over from hour to hour), so
-            // every household pays its share over time. One sale per shop put each shop's whole share on one household, the same
-            // few households every hour (code review, 8 November 2026).
-            int saleCount = (int)System.Math.Max(1L, System.Math.Min(System.Math.Min(sleepers.Count, MaxSalesPerHour), budget / SmallestSale));
             var weights = new long[found.Count];
             for (int index = 0; index < found.Count; index++) weights[index] = found[index].Weight;
-            // Where the picks land moves on each hour (by the golden ratio, which never repeats), so when there are fewer sales
-            // than shops every shop still gets its share over the hours (code review, 8 November 2026).
+            // Where the wheel's pointer starts moves on each hour (by the golden ratio, which never repeats), so an hour that runs
+            // out of buyers before the money still reaches every seller over the hours (code review, 8 November 2026).
             pickOffset = (pickOffset + 0.6180339887) % 1.0;
-            var counts = ShareOut.Counts(weights, saleCount, pickOffset);
-            long perSale = budget / saleCount;
-            int sales = 0, visited = 0;
+            var wheel = new MoneyWheel(weights, budget, pickOffset);
+            int sales = 0;
             long spent = 0;
-            bool noBuyerLeft = false;
-            var charged = new HashSet<Entity>();
             var stockLeft = new int[found.Count];
             var officesOf = new Dictionary<Resource, List<int>>();
             for (int index = 0; index < found.Count; index++)
@@ -155,54 +169,74 @@ namespace BigCityPerformance.People
                 if (!officesOf.TryGetValue(found[index].Resource, out var list)) officesOf[found[index].Resource] = list = new List<int>();
                 list.Add(index);
             }
-            for (int index = 0; index < found.Count && !noBuyerLeft; index++)
+            // Each sleeping household in turn, once an hour at most (the turn carries over from hour to hour, so every household
+            // gets its go): one that would shop buys from the seller at the wheel's pointer. One sale per shop put each shop's
+            // whole share on one household, the same few households every hour (code review, 8 November 2026).
+            int pricedOut = 0;
+            for (int tries = 0; tries < sleepers.Count && wheel.Seller >= 0 && sales < MaxSalesPerHour; tries++)
             {
-                if (counts[index] == 0) continue;
-                var shop = found[index];
-                float price = shop.Price;
-                if (price <= 0f) continue;
-                for (int sale = 0; sale < counts[index]; sale++)
+                nextBuyer = (nextBuyer + 1) % sleepers.Count;
+                Entity buyer = sleepers[nextBuyer];
+                long most = MostItCanSpend(entities, dormancy, economy, buyer);
+                if (most <= 0) continue;
+                // An office out of these goods passes the sale to another office that has them; only once no office in the
+                // city has any do they come from outside, as the game buys them for households. Goods from shops never do. A
+                // seller with nothing to sell keeps the rest of its share this hour.
+                int from = -1;
+                while (wheel.Seller >= 0)
                 {
-                    // An office out of these goods passes the sale to another office that has them; only once no office in the
-                    // city has any do they come from outside, as the game buys them for households. Goods from shops never do.
-                    int from = index;
-                    if (stockLeft[from] <= 0 && shop.Office) from = OfficeWithStock(officesOf, shop.Resource, stockLeft);
-                    bool import = from < 0;
-                    if (import && (!shop.Office || importFrom == Entity.Null)) break;
-                    if (!import && stockLeft[from] <= 0) break;
-                    int amount = import ? (int)(perSale / price) : (int)math.min(stockLeft[from], perSale / price);
-                    if (amount <= 0) break;
-                    Entity buyer = NextBuyerWhoCanPay(entities, sleepers, (long)(amount * price), charged, ref visited);
-                    // Nobody left who can pay this much: the next shop's sales may be cheaper (a shop low on stock sells less).
-                    if (buyer == Entity.Null) { noBuyerLeft = visited >= 2 * sleepers.Count; break; }
-                    if (!import)
-                    {
-                        stockLeft[from] -= amount;
-                        if (stockLeft[from] == 0) DevEmptiedSoFar++;
-                    }
-                    else DevImportedSoFar += amount;
-                    DevUnitsSoFar += amount;
-                    if (!boughtByHour.TryGetValue(shop.Resource, out var bought)) boughtByHour[shop.Resource] = bought = new long[24];
-                    bought[slot] += amount;
-                    // As the game sells to households: a shop at its market price, an office at the industrial price. No trip either way.
-                    __instance.m_SalesQueue.Enqueue(new ResourceBuyerSystem.SalesEvent
-                    {
-                        m_Flags = shop.Office ? ResourceBuyerSystem.SaleFlags.Virtual | (import ? ResourceBuyerSystem.SaleFlags.ImportFromOC : 0)
-                            : ResourceBuyerSystem.SaleFlags.CommercialSeller | ResourceBuyerSystem.SaleFlags.Virtual,
-                        m_Buyer = buyer,
-                        m_Seller = import ? importFrom : found[from].Entity,
-                        m_Resource = shop.Resource,
-                        m_Amount = amount,
-                    });
-                    if (entities.HasComponent<Household>(buyer))
-                    {
-                        // Its goods used up to now before the sale adds to them (and before they're noted, to spot a sale turned down).
-                        DormancySystem.Instance?.SettleGoods(buyer);
-                        buyers.Add((buyer, entities.GetComponentData<Household>(buyer).m_Resources, shop.Resource, amount));
-                    }
-                    sales++;
-                    spent += (long)(amount * price);
+                    var at = found[wheel.Seller];
+                    from = wheel.Seller;
+                    if (stockLeft[from] <= 0 && at.Office) from = OfficeWithStock(officesOf, at.Resource, stockLeft);
+                    if (at.Price > 0f && at.Market > 0f && (from >= 0 ? stockLeft[from] > 0 : at.Office && importFrom != Entity.Null)) break;
+                    wheel.Skip();
                 }
+                if (wheel.Seller < 0) break;
+                var shop = found[wheel.Seller];
+                bool import = from < 0;
+                // As much as its money buys at market price, up to the most the game's households buy in one go
+                // (HouseholdBehaviorSystem). ponytail: a game mode's demand multiplier on that (1 unless a mode sets one) is left out.
+                long amount = System.Math.Min(HouseholdBehaviorSystem.kMaxHouseholdNeedAmount, (long)(most / shop.Market));
+                amount = System.Math.Min(amount, (long)(wheel.Left / shop.Price));
+                if (!import) amount = System.Math.Min(amount, stockLeft[from]);
+                if (amount <= 0)
+                {
+                    // Not one unit left in the hour's money: done; otherwise this household can't afford one here, as an awake
+                    // household sometimes can't the goods it picked. Once that many in a row can't, the seller keeps the rest of
+                    // its share this hour, as one sold out does: left at the pointer, a seller too dear for the poorer sleepers
+                    // held up every seller after it for the hour (code review, 14 December 2026).
+                    if (wheel.Left < shop.Price) break;
+                    if (++pricedOut >= PricedOutInARow) { wheel.Skip(); pricedOut = 0; }
+                    continue;
+                }
+                pricedOut = 0;
+                if (!import)
+                {
+                    stockLeft[from] -= (int)amount;
+                    if (stockLeft[from] == 0) DevEmptiedSoFar++;
+                }
+                else DevImportedSoFar += amount;
+                DevUnitsSoFar += amount;
+                if (!boughtByHour.TryGetValue(shop.Resource, out var bought)) boughtByHour[shop.Resource] = bought = new long[24];
+                bought[slot] += amount;
+                // As the game sells to households: a shop at its market price, an office at the industrial price. No trip either way.
+                __instance.m_SalesQueue.Enqueue(new ResourceBuyerSystem.SalesEvent
+                {
+                    m_Flags = shop.Office ? ResourceBuyerSystem.SaleFlags.Virtual | (import ? ResourceBuyerSystem.SaleFlags.ImportFromOC : 0)
+                        : ResourceBuyerSystem.SaleFlags.CommercialSeller | ResourceBuyerSystem.SaleFlags.Virtual,
+                    m_Buyer = buyer,
+                    m_Seller = import ? importFrom : found[from].Entity,
+                    m_Resource = shop.Resource,
+                    m_Amount = (int)amount,
+                });
+                // Its goods used up to now before the sale adds to them (and before they're noted, to spot a sale turned down).
+                dormancy.SettleGoods(buyer);
+                buyers.Add((buyer, entities.GetComponentData<Household>(buyer).m_Resources, shop.Resource, (int)amount));
+                sales++;
+                // Not rounded down: a unit of something cheaper than 1 would move the wheel on by nothing.
+                double cost = amount * (double)shop.Price;
+                spent += (long)cost;
+                wheel.Spend(cost);
             }
             LastSales = sales;
             LastSpent = spent;
@@ -243,40 +277,27 @@ namespace BigCityPerformance.People
         }
 
         /// <summary>
-        /// The next sleeping household in turn that has the money and hasn't bought this hour, or none after a whole round. The
-        /// game takes a sale's money even from a household without it, so charged regardless, sleepers ran into debt and the game
-        /// moved them out (a player's 300,000-person city, 19 November 2026). Awake households only shop with money to spend,
-        /// and keep back a day's rent and some more (<see cref="SleeperShopping.CanPay"/>). Sleepers charged down to their last
-        /// coin had no rent left, and the game charges more than the market price (a busy shop's dearer price, its own cost of
-        /// buying the goods in), so some went into debt; the game counts a household with no money and an income under its rent
-        /// as one that can't afford it, and shows High rent where most can't (code review, 1 December 2026).
+        /// The most this sleeping household spends in one sale at market price now, 0 if it doesn't shop. The game takes a sale's
+        /// money even from a household without it, so charged regardless, sleepers ran into debt and the game moved them out (a
+        /// player's 300,000-person city, 19 November 2026). Awake households only shop with money to spend, and keep back a day's
+        /// rent and some more (<see cref="SleeperShopping.MostItCanSpend"/>). Sleepers charged down to their last coin had no rent
+        /// left, and the game charges more than the market price (a busy shop's dearer price, its own cost of buying the goods in),
+        /// so some went into debt; the game counts a household with no money and an income under its rent as one that can't afford
+        /// it, and shows High rent where most can't (code review, 1 December 2026). And only once its goods at home are used up,
+        /// as the game lets a household shop: buying with goods still at home, sleepers' goods piled up while those it skipped sat
+        /// empty, so they used up a quarter less than awake households and their wealth grew twice as fast (the game's benchmark
+        /// city, 13 December 2026).
         /// </summary>
-        private static Entity NextBuyerWhoCanPay(EntityManager entities, IReadOnlyList<Entity> sleepers, long cost, HashSet<Entity> charged, ref int visited)
+        private static long MostItCanSpend(EntityManager entities, DormancySystem dormancy, EconomyParameterData economy, Entity household)
         {
-            // ponytail: at most two rounds of the sleepers a game hour, so a cheaper sale after a dear one can still find a buyer
-            // without the search growing with the number of sales.
-            for (int tries = 0; tries < sleepers.Count && visited < 2 * sleepers.Count; tries++)
-            {
-                visited++;
-                nextBuyer = (nextBuyer + 1) % sleepers.Count;
-                var household = sleepers[nextBuyer];
-                if (charged.Contains(household)) continue;
-                if (DormancySystem.DevOldShopping || CanPay(entities, household, cost))
-                {
-                    charged.Add(household);
-                    return household;
-                }
-            }
-            return Entity.Null;
-        }
-
-        private static bool CanPay(EntityManager entities, Entity household, long cost)
-        {
-            if (!entities.Exists(household) || !entities.HasBuffer<Game.Economy.Resources>(household)) return false;
+            if (!entities.Exists(household) || !entities.HasComponent<Household>(household) || !entities.HasBuffer<Game.Economy.Resources>(household)) return 0;
+            if (DormancySystem.DevOldShopping) return long.MaxValue;
             long money = EconomyUtils.GetResources(Resource.Money, entities.GetBuffer<Game.Economy.Resources>(household, true));
             // ponytail: the household's share of its building's upkeep, which the game also keeps back, is left out: rent is most of it.
             long rent = entities.HasComponent<PropertyRenter>(household) ? entities.GetComponentData<PropertyRenter>(household).m_Rent : 0;
-            return SleeperShopping.CanPay(money, rent, cost, HouseholdBehaviorSystem.kMinimumShoppingMoney);
+            long most = SleeperShopping.MostItCanSpend(money, rent, HouseholdBehaviorSystem.kMinimumShoppingMoney);
+            if (most <= 0 || DevBuyWithGoods || DormancySystem.DevOldLeaving) return most;
+            return dormancy.OutOfGoods(household, economy) ? most : 0;
         }
 
         private static void MakeQueries(EntityManager entities)
@@ -291,6 +312,7 @@ namespace BigCityPerformance.People
                 ComponentType.ReadOnly<Game.Economy.Resources>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
             outsideConnections = entities.CreateEntityQuery(ComponentType.ReadOnly<Game.Objects.OutsideConnection>(), ComponentType.ReadOnly<Game.Economy.Resources>(),
                 ComponentType.ReadOnly<PrefabRef>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
+            economyParameters = entities.CreateEntityQuery(ComponentType.ReadOnly<EconomyParameterData>());
         }
 
         /// <summary>
@@ -358,7 +380,8 @@ namespace BigCityPerformance.People
                 if (!SleeperShopping.HouseholdsShopFor(data.m_IsLeisure, data.m_BaseConsumption, data.m_CarConsumption)) continue;
                 var resource = iterator.resource;
                 if (found.Exists(seller => seller.Office && seller.Resource == resource)) continue;
-                found.Add(new Shop { Entity = Entity.Null, Resource = iterator.resource, Weight = 1, Stock = 0, Office = true, Price = data.m_Price.x });
+                found.Add(new Shop { Entity = Entity.Null, Resource = iterator.resource, Weight = 1, Stock = 0, Office = true, Price = data.m_Price.x,
+                    Market = EconomyUtils.GetMarketPrice(data) });
             }
         }
 
@@ -386,7 +409,7 @@ namespace BigCityPerformance.People
                     var statistics = entities.HasComponent<CompanyStatisticData>(companies[index]) ? entities.GetComponentData<CompanyStatisticData>(companies[index]) : default;
                     long weight = statistics.m_MonthlyCustomerCount + statistics.m_CurrentNumberOfCustomers + 1;
                     found.Add(new Shop { Entity = companies[index], Resource = resource, Weight = weight, Stock = stock, Office = office,
-                        Price = office ? data.m_Price.x : EconomyUtils.GetMarketPrice(data) });
+                        Price = office ? data.m_Price.x : EconomyUtils.GetMarketPrice(data), Market = EconomyUtils.GetMarketPrice(data) });
                 }
         }
 

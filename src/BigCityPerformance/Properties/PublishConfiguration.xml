@@ -118,9 +118,9 @@ Ships with **Harmony 2.2.2** by Andreas Pardeike (MIT). The project layout start
 	<!--At most 10, each under 2.1 MB: Paradox Mods refuses more-->
 	<Screenshot Value="Properties/Screenshots/01.png" />
 	<Tag Value="Code Mod" />
-	<ModVersion Value="0.3.31" />
+	<ModVersion Value="0.3.32" />
 	<GameVersion Value="1.7.*" />
-	<ChangeLog Value="- The log now shows why people leave the city. Every five minutes it says how many people moved away in the last game month with the game's own reasons (unhappy, no money, no adults, no home found) and how many sleeping households woke to leave; when a city loads, it lists the same for each of the last twelve game months. Nothing in the game changes." />
+	<ChangeLog Value="- Sleeping households now shop the way awake ones do: only once the goods they have at home are used up, and each buys as much as its money allows after rent, up to what an awake household buys in one go. Before, they kept buying with goods still at home, so their goods piled up and household wealth grew more than twice as fast as in the same city with everyone awake. Offices, and sellers outside the city, now get their share of what sleepers spend too: before, shops were served first, and once the sleepers who could pay ran out, offices often got nothing." />
 	<!--The forum thread whose replies show as the Discussion on the mod page-->
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/mod-big-city-performance-million-person-cities-at-full-speed-discussion-feedback.1949141/" />
 	<ExternalLink Type="github" Url="https://github.com/TevBenji/Big-City-Performance" />

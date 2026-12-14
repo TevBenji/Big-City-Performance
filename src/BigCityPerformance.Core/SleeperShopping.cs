@@ -15,15 +15,22 @@ namespace BigCityPerformance.Core
             (!leisure && baseConsumption > 0f) || carConsumption > 0;
 
         /// <summary>
-        /// True if a household with this money and rent would pay for a sale costing <paramref name="cost"/> at market price.
-        /// As the game has it for awake households: after a day's rent, at least <paramref name="minimumMoney"/> left and
-        /// enough for the sale, and at the till the minimum kept back with room for a price 1.4 times the market's.
+        /// The most a household with this money and rent spends in one sale at market price, 0 if it doesn't shop. As the game
+        /// has it for awake households: after a day's rent, at least <paramref name="minimumMoney"/> left and the sale within it,
+        /// and at the till the minimum kept back with room for a price 1.4 times the market's (a busy shop's dearer price).
         /// </summary>
-        public static bool CanPay(long money, long rent, long cost, int minimumMoney)
+        public static long MostItCanSpend(long money, long rent, int minimumMoney)
         {
             long afterRent = money - rent;
-            return afterRent >= minimumMoney && cost <= afterRent && cost * 14 <= (money - minimumMoney) * 10;
+            return afterRent < minimumMoney ? 0 : System.Math.Min(afterRent, (money - minimumMoney) * 10 / 14);
         }
+
+        /// <summary>
+        /// True if a household's goods at home are gone by now: none left, or what the game's rate (<paramref name="perDay"/>)
+        /// uses up in the <paramref name="frames"/> since they were last counted covers them. The game lets a household shop
+        /// only then (HouseholdBehaviorSystem picks something to buy once its goods are at 0).
+        /// </summary>
+        public static bool OutOfGoods(int goods, float perDay, uint frames) => goods <= 0 || SleeperLeaving.GoodsUsed(perDay, frames) >= goods;
 
         /// <summary>
         /// Each seller's weight when the money is shared out over resources as awake households share theirs: a resource gets
