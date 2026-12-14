@@ -3,7 +3,7 @@
 <img align="right" src="src/BigCityPerformance/Properties/Thumbnail.png" alt="Big City Performance" width="260">
 
 <a href="https://mods.paradoxplaza.com/mods/166756/Windows"><img alt="Paradox Mods: Big City Performance" src="https://img.shields.io/badge/Paradox%20Mods-Big%20City%20Performance-2ea44f"></a>
-<img alt="Version" src="https://img.shields.io/badge/version-0.3.31-1f6feb">
+<img alt="Version" src="https://img.shields.io/badge/version-0.3.32-1f6feb">
 <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/badge/licence-GPL--3.0-c2410c"></a>
 <img alt="Game version" src="https://img.shields.io/badge/Cities%3A%20Skylines%20II-1.7-0e7490">
 
@@ -52,7 +52,8 @@ Two things, and neither is the frame rate.
   their homes and their jobs, count in the population and the household wealth chart, earn their wages, pay rent and taxes, and still buy from the shops
   and offices (as much as awake households spend, split the way they split it: goods from the shops people actually use,
   software, telecom, financial services and media from offices, or from outside the city when no office has them; only
-  what households buy, and only with what they can spare after rent, as awake households do).
+  what households buy, and as awake households do: only once the goods they have at home are used up, only with what they
+  can spare after rent, and as much as that buys, up to what an awake household buys in one go).
   They use up what they buy, as awake households do. They just make no trips.
 - Households go to sleep when everyone in them is indoors: nobody out walking, riding, or waiting for a bus, a taxi they
   hailed, a hearse or an ambulance, so nothing waits for someone who isn't there. Someone out for leisure (at a park, a

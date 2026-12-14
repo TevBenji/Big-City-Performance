@@ -139,9 +139,7 @@ namespace BigCityPerformance.People
             var resources = EntityManager.GetBuffer<Resources>(household, true);
             if (data.m_Resources > 0 && now > since)
             {
-                float perDay = HouseholdBehaviorSystem.GetConsumptionMultiplier(economy.m_ResourceConsumptionMultiplier, EconomyUtils.GetHouseholdTotalWealth(data, resources))
-                    * economy.m_ResourceConsumptionPerCitizen * members.Length * HouseholdBehaviorSystem.kUpdatesPerDay;
-                int used = SleeperLeaving.GoodsUsed(perDay, now - since);
+                int used = SleeperLeaving.GoodsUsed(GoodsPerDay(data, resources, members.Length, economy), now - since);
                 if (used > 0)
                 {
                     data.m_Resources = System.Math.Max(0, data.m_Resources - used);
@@ -162,6 +160,31 @@ namespace BigCityPerformance.People
             bool supportOnly = CitizenUtils.IsHouseholdNeedSupport(members, ref citizenLookup, ref studentLookup);
             return SleeperLeaving.Due(anyAdult, happiness / members.Length, EconomyUtils.GetHouseholdTotalWealth(data, resources), income, supportOnly,
                 EntityManager.GetComponentData<PropertyRenter>(household).m_Rent);
+        }
+
+        /// <summary>
+        /// The game's rate of using up goods at home, a game day: its consumption multiplier for the household's wealth, times the
+        /// consumption per citizen, times the members, 256 times a day (HouseholdBehaviorSystem).
+        /// </summary>
+        private static float GoodsPerDay(Household data, DynamicBuffer<Resources> resources, int members, EconomyParameterData economy) =>
+            HouseholdBehaviorSystem.GetConsumptionMultiplier(economy.m_ResourceConsumptionMultiplier, EconomyUtils.GetHouseholdTotalWealth(data, resources))
+            * economy.m_ResourceConsumptionPerCitizen * members * HouseholdBehaviorSystem.kUpdatesPerDay;
+
+        /// <summary>
+        /// True when a sleeper has no goods at home by now, counting what it used up since they were last settled (the look at
+        /// sleepers settles them only four times a game day): the game lets a household shop only then (<see cref="ShopTwin"/>).
+        /// Only reads; a sale settles them first (<see cref="SettleGoods"/>).
+        /// </summary>
+        internal bool OutOfGoods(Entity household, EconomyParameterData economy)
+        {
+            if (!EntityManager.HasComponent<Household>(household)) return false;
+            var data = EntityManager.GetComponentData<Household>(household);
+            if (data.m_Resources <= 0) return true;
+            uint now = simulation.frameIndex;
+            if (!goodsUsedAt.TryGetValue(household, out var since) || now <= since || !EntityManager.HasBuffer<HouseholdCitizen>(household)
+                || !EntityManager.HasBuffer<Resources>(household)) return false;
+            int members = EntityManager.GetBuffer<HouseholdCitizen>(household, true).Length;
+            return SleeperShopping.OutOfGoods(data.m_Resources, GoodsPerDay(data, EntityManager.GetBuffer<Resources>(household, true), members, economy), now - since);
         }
 
         /// <summary>Goods used up to the moment a sleeper wakes, so the game picks it up where it would be.</summary>
