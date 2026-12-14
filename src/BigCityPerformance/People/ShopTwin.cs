@@ -45,6 +45,12 @@ namespace BigCityPerformance.People
         /// </summary>
         private const int MaxSalesPerHour = 16384;
 
+        /// <summary>
+        /// Sleepers in a row who can't afford one unit at the seller at the wheel's pointer before it's passed over for the hour.
+        /// ponytail: a fixed count; a seller passed over keeps its share unspent rather than handing it to cheaper ones.
+        /// </summary>
+        private const int PricedOutInARow = 32;
+
         private static uint lastHour = uint.MaxValue;
         private static int nextBuyer;
         private static double pickOffset;
@@ -166,6 +172,7 @@ namespace BigCityPerformance.People
             // Each sleeping household in turn, once an hour at most (the turn carries over from hour to hour, so every household
             // gets its go): one that would shop buys from the seller at the wheel's pointer. One sale per shop put each shop's
             // whole share on one household, the same few households every hour (code review, 8 November 2026).
+            int pricedOut = 0;
             for (int tries = 0; tries < sleepers.Count && wheel.Seller >= 0 && sales < MaxSalesPerHour; tries++)
             {
                 nextBuyer = (nextBuyer + 1) % sleepers.Count;
@@ -194,10 +201,15 @@ namespace BigCityPerformance.People
                 if (!import) amount = System.Math.Min(amount, stockLeft[from]);
                 if (amount <= 0)
                 {
-                    // Not one unit left in the hour's money: done; otherwise this household can't afford one here.
+                    // Not one unit left in the hour's money: done; otherwise this household can't afford one here, as an awake
+                    // household sometimes can't the goods it picked. Once that many in a row can't, the seller keeps the rest of
+                    // its share this hour, as one sold out does: left at the pointer, a seller too dear for the poorer sleepers
+                    // held up every seller after it for the hour (code review, 14 December 2026).
                     if (wheel.Left < shop.Price) break;
+                    if (++pricedOut >= PricedOutInARow) { wheel.Skip(); pricedOut = 0; }
                     continue;
                 }
+                pricedOut = 0;
                 if (!import)
                 {
                     stockLeft[from] -= (int)amount;
