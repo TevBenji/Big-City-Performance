@@ -88,6 +88,9 @@ namespace BigCityPerformance.People
             public List<Shop> Found;
             public MoneyWheel Wheel;
             public int[] StockLeft;
+            /// <summary>The update each seller's stock was last read from the game in (see StockNow), and this update.</summary>
+            public int[] ReadAt;
+            public int Update;
             public Dictionary<Resource, List<int>> OfficesOf;
             public Entity ImportFrom;
             public EconomyParameterData Economy;
@@ -221,6 +224,7 @@ namespace BigCityPerformance.People
                 Found = found,
                 Wheel = new MoneyWheel(weights, budget, pickOffset),
                 StockLeft = new int[found.Count],
+                ReadAt = new int[found.Count],
                 OfficesOf = new Dictionary<Resource, List<int>>(),
                 ImportFrom = ImportSeller(),
                 Economy = economyParameters.GetSingleton<EconomyParameterData>(),
@@ -248,6 +252,7 @@ namespace BigCityPerformance.People
             var found = hour.Found;
             var stockLeft = hour.StockLeft;
             var wheel = hour.Wheel;
+            hour.Update++;
             for (int tries = 0; tries < visits && wheel.Seller >= 0; tries++)
             {
                 hour.SleepersLeft--;
@@ -263,8 +268,7 @@ namespace BigCityPerformance.People
                 {
                     var at = found[wheel.Seller];
                     from = wheel.Seller;
-                    if (stockLeft[from] > 0 && !Alive(entities, at.Entity)) stockLeft[from] = 0;
-                    if (stockLeft[from] <= 0 && at.Office) from = OfficeWithStock(entities, hour.OfficesOf, at.Resource, found, stockLeft);
+                    if (StockNow(entities, hour, from) <= 0 && at.Office) from = OfficeWithStock(entities, hour, at.Resource);
                     if (from < 0 && hour.ImportFrom != Entity.Null && !Alive(entities, hour.ImportFrom)) hour.ImportFrom = Entity.Null;
                     if (at.Price > 0f && at.Market > 0f && (from >= 0 ? stockLeft[from] > 0 : at.Office && hour.ImportFrom != Entity.Null)) break;
                     wheel.Skip();
@@ -435,16 +439,28 @@ namespace BigCityPerformance.People
             return found;
         }
 
-        /// <summary>An office with these goods left to sell this hour, or -1 if none has any. One gone since the hour began has none.</summary>
-        private static int OfficeWithStock(EntityManager entities, Dictionary<Resource, List<int>> officesOf, Resource resource, List<Shop> found, int[] stockLeft)
+        /// <summary>An office with these goods left to sell now, or -1 if none has any.</summary>
+        private static int OfficeWithStock(EntityManager entities, Hour hour, Resource resource)
         {
-            if (!officesOf.TryGetValue(resource, out var list)) return -1;
-            foreach (int index in list)
-            {
-                if (stockLeft[index] > 0 && !Alive(entities, found[index].Entity)) stockLeft[index] = 0;
-                if (stockLeft[index] > 0) return index;
-            }
+            if (!hour.OfficesOf.TryGetValue(resource, out var list)) return -1;
+            foreach (int index in list) if (StockNow(entities, hour, index) > 0) return index;
             return -1;
+        }
+
+        /// <summary>
+        /// What the seller has left to sell: read from the game the first time it's asked for in an update, less this update's sales
+        /// to sleepers after that (the game settles them after the update), and 0 once it's gone. Read once at the hour's start and
+        /// kept, the stock missed what awake households bought between updates, so sleepers bought from sellers already sold out:
+        /// the game turned those sales down and the hour's money for them was lost (code review, 15 December 2026).
+        /// </summary>
+        private static int StockNow(EntityManager entities, Hour hour, int index)
+        {
+            if (hour.ReadAt[index] == hour.Update) return hour.StockLeft[index];
+            hour.ReadAt[index] = hour.Update;
+            var seller = hour.Found[index];
+            hour.StockLeft[index] = Alive(entities, seller.Entity) && entities.HasBuffer<Game.Economy.Resources>(seller.Entity)
+                ? EconomyUtils.GetResources(seller.Resource, entities.GetBuffer<Game.Economy.Resources>(seller.Entity, true)) : 0;
+            return hour.StockLeft[index];
         }
 
         /// <summary>
