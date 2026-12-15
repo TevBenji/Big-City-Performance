@@ -78,6 +78,10 @@ namespace BigCityPerformance.People
         internal static int LastSales;
         internal static long LastSpent, LastBudget;
 
+        /// <summary>Dev only: updates that looked at sleepers, how many they looked at, and the time those updates took (all, longest).</summary>
+        internal static int DevBusyUpdates;
+        internal static long DevVisits, DevUpdateTicks, DevLongestUpdateTicks;
+
         /// <summary>
         /// The game hour being shopped for. Its sellers and money wheel are found once, at the hour's first update (a
         /// 3-million-person city has 29,000 companies), then the sleepers are looked at a few hundred an update over the hour.
@@ -157,7 +161,14 @@ namespace BigCityPerformance.People
                 Reset();
                 return;
             }
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
             var entities = __instance.EntityManager;
+            // The last update's sales first, settled by its jobs by now: an hour starting below reads what the sleepers bought.
+            if (buyers.Count > 0)
+            {
+                ((JobHandle)DependencyGetter.Invoke(__instance, null)).Complete();
+                CheckLastBuyers(entities);
+            }
             uint frame = __instance.m_SimulationSystem.frameIndex;
             uint hour = frame / FramesPerHour;
             if (hour != lastHour)
@@ -177,15 +188,22 @@ namespace BigCityPerformance.People
                 else current = StartHour(__instance, entities, dormancy, hour);
             }
             var sleepers = dormancy.SleepingHouseholdList;
+            // Fewer asleep than are left to look at (some woke during the hour): no more than are there, so the turn doesn't go
+            // round to the same households again within the hour.
+            if (current != null && current.SleepersLeft > sleepers.Count) current.SleepersLeft = sleepers.Count;
             // This update's share of the sleepers still to look at, spread over the updates left in the hour.
             int visits = current == null || current.Wheel.Seller < 0 ? 0
-                : SleeperShopping.VisitsThisUpdate(System.Math.Min(current.SleepersLeft, sleepers.Count), FramesPerHour - frame % FramesPerHour,
+                : SleeperShopping.VisitsThisUpdate(current.SleepersLeft, FramesPerHour - frame % FramesPerHour,
                     __instance.GetUpdateInterval(SystemUpdatePhase.GameSimulation), MaxVisitsPerUpdate);
-            if (visits == 0 && buyers.Count == 0) return;
-            // The queue was last used by the system's own jobs, finished once its dependencies are; so are the last update's sales.
+            if (visits == 0) return;
+            // The queue was last used by the system's own jobs, finished once its dependencies are.
             ((JobHandle)DependencyGetter.Invoke(__instance, null)).Complete();
-            CheckLastBuyers(entities);
-            if (visits > 0) ShopSlice(__instance, entities, dormancy, current, sleepers, visits);
+            ShopSlice(__instance, entities, dormancy, current, sleepers, visits);
+            long took = System.Diagnostics.Stopwatch.GetTimestamp() - started;
+            DevBusyUpdates++;
+            DevVisits += visits;
+            DevUpdateTicks += took;
+            DevLongestUpdateTicks = System.Math.Max(DevLongestUpdateTicks, took);
         }
 
         /// <summary>
