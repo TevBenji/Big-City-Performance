@@ -33,6 +33,19 @@ namespace BigCityPerformance.Core
         public static bool OutOfGoods(int goods, float perDay, uint frames) => goods <= 0 || SleeperLeaving.GoodsUsed(perDay, frames) >= goods;
 
         /// <summary>
+        /// How many of the <paramref name="left"/> sleepers still to look at this hour to look at in this update: an even share
+        /// over the updates left in the hour (one every <paramref name="framesPerUpdate"/> frames in the <paramref name="framesLeft"/>
+        /// frames to the hour's end, this one included), so the last update takes what's left, but never more than
+        /// <paramref name="most"/>.
+        /// </summary>
+        public static int VisitsThisUpdate(int left, uint framesLeft, int framesPerUpdate, int most)
+        {
+            if (left <= 0 || most <= 0) return 0;
+            long updatesLeft = System.Math.Max(1L, (framesLeft + (long)framesPerUpdate - 1) / System.Math.Max(1, framesPerUpdate));
+            return (int)System.Math.Min(most, (left + updatesLeft - 1) / updatesLeft);
+        }
+
+        /// <summary>
         /// Each seller's weight when the money is shared out over resources as awake households share theirs: a resource gets
         /// its part of <paramref name="moneyByResource"/>, spread over that resource's sellers by their own weights. With nothing
         /// known yet of what households buy (a city just loaded), the sellers' own weights stand.

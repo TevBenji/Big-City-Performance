@@ -118,9 +118,9 @@ Ships with **Harmony 2.2.2** by Andreas Pardeike (MIT). The project layout start
 	<!--At most 10, each under 2.1 MB: Paradox Mods refuses more-->
 	<Screenshot Value="Properties/Screenshots/01.png" />
 	<Tag Value="Code Mod" />
-	<ModVersion Value="0.3.33" />
+	<ModVersion Value="0.3.34" />
 	<GameVersion Value="1.7.*" />
-	<ChangeLog Value="- The log says more about the city, so logs from cities bigger than any tested so far show what changes at that size. Every five minutes a second status line shows where the game's demand bars are heading, unemployment, open jobs, homeless households, how many sleepers were kept awake or woken for work, and which parts of the game the route finder worked for most. Nothing in the game changes." />
+	<ChangeLog Value="- Sleeping households in very big cities get to shop again. Sleepers' shopping ran in one go each game hour, capped at 16,384 sales, so in a 3-million-person city with 1.2 million households asleep each one got its turn only about once every 3 game days. It now runs a few hundred households at a time, spread over the hour, so with 1.2 million asleep each gets its turn about every 3 to 4 game hours, without one long pause. The status line now shows what sleepers spent in the last game hour against what they had to spend, and the city line shows free homes out of all homes by density." />
 	<!--The forum thread whose replies show as the Discussion on the mod page-->
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/mod-big-city-performance-million-person-cities-at-full-speed-discussion-feedback.1949141/" />
 	<ExternalLink Type="github" Url="https://github.com/TevBenji/Big-City-Performance" />
