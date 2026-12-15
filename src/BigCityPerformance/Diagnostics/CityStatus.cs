@@ -90,9 +90,11 @@ namespace BigCityPerformance.Diagnostics
                 now[name] = (sum.Requests + pair.Value.m_QueryCount, sum.Successes + pair.Value.m_SuccessCount, sum.Work + pair.Value.m_GraphTraversal);
             }
             var rows = RouteWork.Since(routesBefore, now);
+            // The first line after a load counts from the load, when the game starts its totals again.
+            string since = routesBefore.Count == 0 ? "since the city loaded" : "since the last line";
             routesBefore = now;
-            if (rows.Count == 0) return "route finding since the last line: none";
-            return $"route finding since the last line: {rows.Sum(row => row.Requests)} requests, {rows.Sum(row => row.Failed)} failed; most of the work: "
+            if (rows.Count == 0) return $"route finding {since}: none";
+            return $"route finding {since}: {rows.Sum(row => row.Requests)} requests, {rows.Sum(row => row.Failed)} failed; most of the work: "
                 + string.Join(", ", rows.Take(3).Select(row => $"{row.Name} {row.Share * 100:F0}% ({row.Requests} requests, {row.Failed} failed)"));
         }
     }
