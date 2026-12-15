@@ -28,7 +28,8 @@ namespace BigCityPerformance.People
     /// a sale the size of what the hour's money split into equal parts made, poorer households couldn't pay it, and the
     /// sellers listed last (offices, then outside sellers) went without once the buyers ran out (the game's benchmark city,
     /// 13 December 2026). The sleepers are looked at a few hundred at a time, spread over the hour's updates, so a city with a
-    /// million households asleep gets to each of them in turn without one long pause (see <see cref="MaxVisitsPerUpdate"/>).
+    /// million households asleep gets to each of them in turn (see <see cref="MaxVisitsPerUpdate"/>); the hour's sellers are still
+    /// found all at once, at its first update.
     /// Each purchase goes into the game's own sales queue as a sale with no trip, so the game itself moves the money and the goods, counts the
     /// customer and uses up the shop's service, as for any other sale. Never vehicles: a household buying one gets a new car.
     /// </summary>
@@ -77,10 +78,6 @@ namespace BigCityPerformance.People
         /// <summary>The last whole game hour's sales, money spent and the money the sleepers had to spend, for the status line.</summary>
         internal static int LastSales;
         internal static long LastSpent, LastBudget;
-
-        /// <summary>Dev only: updates that looked at sleepers, how many they looked at, and the time those updates took (all, longest).</summary>
-        internal static int DevBusyUpdates;
-        internal static long DevVisits, DevUpdateTicks, DevLongestUpdateTicks;
 
         /// <summary>
         /// The game hour being shopped for. Its sellers and money wheel are found once, at the hour's first update (a
@@ -161,7 +158,6 @@ namespace BigCityPerformance.People
                 Reset();
                 return;
             }
-            long started = System.Diagnostics.Stopwatch.GetTimestamp();
             var entities = __instance.EntityManager;
             // The last update's sales first, settled by its jobs by now: an hour starting below reads what the sleepers bought.
             if (buyers.Count > 0)
@@ -199,11 +195,6 @@ namespace BigCityPerformance.People
             // The queue was last used by the system's own jobs, finished once its dependencies are.
             ((JobHandle)DependencyGetter.Invoke(__instance, null)).Complete();
             ShopSlice(__instance, entities, dormancy, current, sleepers, visits);
-            long took = System.Diagnostics.Stopwatch.GetTimestamp() - started;
-            DevBusyUpdates++;
-            DevVisits += visits;
-            DevUpdateTicks += took;
-            DevLongestUpdateTicks = System.Math.Max(DevLongestUpdateTicks, took);
         }
 
         /// <summary>
