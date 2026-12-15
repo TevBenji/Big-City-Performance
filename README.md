@@ -3,7 +3,7 @@
 <img align="right" src="src/BigCityPerformance/Properties/Thumbnail.png" alt="Big City Performance" width="260">
 
 <a href="https://mods.paradoxplaza.com/mods/166756/Windows"><img alt="Paradox Mods: Big City Performance" src="https://img.shields.io/badge/Paradox%20Mods-Big%20City%20Performance-2ea44f"></a>
-<img alt="Version" src="https://img.shields.io/badge/version-0.3.33-1f6feb">
+<img alt="Version" src="https://img.shields.io/badge/version-0.3.34-1f6feb">
 <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/badge/licence-GPL--3.0-c2410c"></a>
 <img alt="Game version" src="https://img.shields.io/badge/Cities%3A%20Skylines%20II-1.7-0e7490">
 
@@ -222,11 +222,12 @@ doesn't have goes on alone.
 - The step limit and the coverage pace are small patches with a check: if a game update changes the code they rely on,
   they leave the game alone and say so in the log.
 - Every five minutes of play the mod writes a status line to `Logs\BigCityPerformance.log`: game speed, frame rate, route
-  requests waiting, how many people are asleep, what they bought, how many woke to leave the city, and how many moved away
-  in the last game month with the game's own reasons (unhappy, no money, no adults, no home found).
-- A second line with it shows where the game's demand bars are heading, unemployment, open jobs, homeless households,
-  how many sleepers were kept awake or woken for work, and which parts of the game the route finder worked for most since
-  the line before. It only reads the game's own figures.
+  requests waiting, how many people are asleep, what they bought in the last game hour against what they had to spend,
+  how many woke to leave the city, and how many moved away in the last game month with the game's own reasons (unhappy,
+  no money, no adults, no home found).
+- A second line with it shows where the game's demand bars are heading, free homes out of all homes by density,
+  unemployment, open jobs, homeless households, how many sleepers were kept awake or woken for work, and which parts of the
+  game the route finder worked for most since the line before. It only reads the game's own figures.
 - When a city loads, the log gets the same for each of the last twelve game months, from the city's statistics. A city
   saved before the game counted the reasons has them only from when it is loaded with the count.
 

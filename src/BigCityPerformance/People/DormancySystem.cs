@@ -710,6 +710,8 @@ namespace BigCityPerformance.People
             heldFrames = 0;
             sleepProbe = Entity.Null;
             CountPace.Reset();
+            // The sleepers' shopping keeps an hour's sellers between updates: none from the city before may carry over.
+            ShopTwin.Reset();
             // Reflection on another mod's system: a failure is logged, never in the way of loading the city.
             try { SleeperBookkeeping.ApplyToOtherMods(World); }
             catch (System.Exception exception) { Mod.Logger.Error(exception, "Big City Performance: other mods' household queries failed"); }

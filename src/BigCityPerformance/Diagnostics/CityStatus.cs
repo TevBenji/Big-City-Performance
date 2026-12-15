@@ -26,6 +26,7 @@ namespace BigCityPerformance.Diagnostics
         {
             var parts = new List<string>();
             Part(parts, "demand", () => Demand(world));
+            Part(parts, "homes", () => Homes(world));
             Part(parts, "jobs", () => Jobs(world));
             Part(parts, "route finding", () => Routes(world));
             return string.Join("; ", parts);
@@ -55,6 +56,19 @@ namespace BigCityPerformance.Diagnostics
             return $"demand (where the game's bars head, of 100): residential low {homes.x}, medium {homes.y}, high {homes.z}, "
                 + $"commercial {commercial.buildingDemand}, industrial {System.Math.Max(industrial.industrialBuildingDemand, industrial.storageBuildingDemand)}, "
                 + $"office {industrial.officeBuildingDemand}; the game's household demand {residential.householdDemand}";
+        }
+
+        /// <summary>
+        /// Homes free for rent out of all homes, by density, as the game counts them for its demand (CountResidentialPropertySystem:
+        /// a building on the market counts each home nobody rents, so a half-empty building counts its empty homes).
+        /// </summary>
+        private static string Homes(World world)
+        {
+            var count = world.GetExistingSystemManaged<CountResidentialPropertySystem>();
+            if (count == null) return "";
+            var free = count.FreeProperties;
+            var total = count.TotalProperties;
+            return $"free homes low {free.x} of {total.x}, medium {free.y} of {total.y}, high {free.z} of {total.z}";
         }
 
         private static string Jobs(World world)
