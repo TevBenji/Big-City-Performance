@@ -62,6 +62,7 @@ namespace BigCityPerformance.Routes
                     + $"no money {Woken(LeaveReason.Broke)}, rent above income {Woken(LeaveReason.RentOverIncome)} (kept awake to leave now {dormancy.KeptToLeave}); ")
                 + $"sleepers' shopping last game hour {People.ShopTwin.LastSales} sales ({People.ShopTwin.LastSpent} money)"
                 + MovedAway() + ".");
+            Mod.Logger.Info("Status (city): " + Diagnostics.CityStatus.Line(World) + ".");
             statusStart = now;
             statusFrame = simulation.frameIndex;
             statusFrames = 0;
@@ -122,6 +123,7 @@ namespace BigCityPerformance.Routes
             base.OnGameLoadingComplete(purpose, mode);
             Reset();
             statusStart = -1f;
+            Diagnostics.CityStatus.Reset();
             SearchThrottle.PatchOtherMods(World);
         }
     }
