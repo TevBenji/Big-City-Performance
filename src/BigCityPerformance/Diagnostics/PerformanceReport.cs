@@ -107,10 +107,10 @@ namespace BigCityPerformance.Diagnostics
             return game ? Game : assembly;
         }
 
-        /// <summary>Milliseconds per simulation step for the game and for each mod.</summary>
-        internal static Dictionary<string, double> ByOwner(long steps)
+        /// <summary>Milliseconds per <paramref name="count"/> (simulation steps, or frames) for the game and for each mod.</summary>
+        internal static Dictionary<string, double> ByOwner(long count)
         {
-            double perStep = 1000.0 / Stopwatch.Frequency / Math.Max(1, steps);
+            double perStep = 1000.0 / Stopwatch.Frequency / Math.Max(1, count);
             var byOwner = new Dictionary<string, double>();
             foreach (var pair in Totals)
             {
@@ -146,6 +146,8 @@ namespace BigCityPerformance.Diagnostics
             internal Dictionary<string, double> ByOwner;
             /// <summary>Average milliseconds per frame on the main thread and the graphics card; 0 when the driver gave none.</summary>
             internal double MainMs, GpuMs;
+            /// <summary>The game was paused while it measured, so <see cref="ByOwner"/> is per frame: there were no steps.</summary>
+            internal bool PerFrame;
         }
 
         internal static Chart Panel;
@@ -215,7 +217,7 @@ namespace BigCityPerformance.Diagnostics
             if (phase == Phase.MainThread)
             {
                 mainThread = SystemTimes.Summary(steps, Top);
-                mainByOwner = SystemTimes.ByOwner(steps);
+                mainByOwner = SystemTimes.ByOwner(steps > 0 ? steps : framesHere);
                 speed = steps / 60f / (now - phaseStart);
                 fps = framesHere / (now - phaseStart);
                 stepsPerFrame = steps / (float)Math.Max(1, framesHere);
@@ -306,7 +308,7 @@ namespace BigCityPerformance.Diagnostics
             };
             Last = string.Join(Environment.NewLine, lines);
             Mod.Logger.Info(Last);
-            Panel = new Chart { ByOwner = mainByOwner, MainMs = timed == 0 ? 0 : mainMs / timed, GpuMs = timed == 0 ? 0 : gpuMs / timed };
+            Panel = new Chart { ByOwner = mainByOwner, MainMs = timed == 0 ? 0 : mainMs / timed, GpuMs = timed == 0 ? 0 : gpuMs / timed, PerFrame = speed <= 0f };
         }
     }
 }

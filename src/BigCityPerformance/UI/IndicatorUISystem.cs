@@ -93,7 +93,7 @@ namespace BigCityPerformance.UI
             foreach (var slice in slices) total += slice.Value;
             var json = new StringBuilder("{\"show\":true");
             json.Append(",\"title\":").Append(Quote(words["Report.Title"]));
-            json.Append(",\"heading\":").Append(Quote(string.Format(words["Report.MainThread"], total.ToString("F1", CultureInfo.InvariantCulture))));
+            json.Append(",\"heading\":").Append(Quote(string.Format(words[chart.PerFrame ? "Report.MainThreadPaused" : "Report.MainThread"], total.ToString("F1", CultureInfo.InvariantCulture))));
             json.Append(",\"slices\":[");
             for (int index = 0; index < slices.Count; index++)
             {

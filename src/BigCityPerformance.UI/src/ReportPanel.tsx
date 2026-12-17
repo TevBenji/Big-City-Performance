@@ -47,10 +47,10 @@ function Panel() {
             </div>
             <div className={styles.heading}>{data.heading}</div>
             <div className={styles.bar}>
-                {slices.map(([name, , share], index) => share > 0 &&
-                    <div key={name} className={styles.slice} style={{ flexGrow: share, backgroundColor: colour(index) }} />)}
+                {slices.map(([, , share], index) => share > 0 &&
+                    <div key={index} className={styles.slice} style={{ flexGrow: share, backgroundColor: colour(index) }} />)}
             </div>
-            {slices.map(([name, time, share], index) => <div key={name} className={styles.row}>
+            {slices.map(([name, time, share], index) => <div key={index} className={styles.row}>
                 <div className={styles.swatch} style={{ backgroundColor: colour(index) }} />
                 <span className={styles.name}>{name}</span>
                 <span className={styles.value}>{time}</span>
