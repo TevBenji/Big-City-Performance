@@ -120,7 +120,7 @@ Ships with **Harmony 2.2.2** by Andreas Pardeike (MIT). The project layout start
 	<Tag Value="Code Mod" />
 	<ModVersion Value="0.3.36" />
 	<GameVersion Value="1.7.*" />
-	<ChangeLog Value="- Write a performance report now also opens a panel in the game when it finishes: one bar of the main thread's time per simulation step, split between the game and each mod (the five costliest by name, the rest together), with each one's time and share, and whether the processor or the graphics card sets the pace. Close it with its button. The full report is still written to BigCityPerformance.log." />
+	<ChangeLog Value="- Write a performance report now also opens a panel in the game when it finishes: one bar of the main thread's time per simulation step, split between the game and each mod (the five costliest by name, the rest together), with each one's time and share, and whether the processor or the graphics card sets the pace. Close it with its button. The full report is still written to BigCityPerformance.log.&#10;- For other mods: how many people each person simulated in detail stands for (10 with one in ten awake), so a mod that draws the people in the streets, such as Bustling Streets, can show the whole city. Mod authors: see the README." />
 	<!--The forum thread whose replies show as the Discussion on the mod page-->
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/mod-big-city-performance-million-person-cities-at-full-speed-discussion-feedback.1949141/" />
 	<ExternalLink Type="github" Url="https://github.com/TevBenji/Big-City-Performance" />

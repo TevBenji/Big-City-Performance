@@ -200,6 +200,16 @@ copy of it), not because of this mod.
 
 Other mods that change simulation speed or route-finding haven't been tested with it.
 
+**For mod authors:** with the people limit on, most of the city sleeps at home and only the people simulated in detail go
+out, so a mod that draws or counts the people in the streets sees a fraction of the city. `BigCityPerformance.ForOtherMods.PeoplePerPersonInDetail`
+says how many people each one stands for: 1 with nobody asleep or no city loaded, 10 with one in ten awake, refreshed
+about once a second. Read it by reflection, so your mod needs no reference to this one:
+
+```csharp
+var property = Type.GetType("BigCityPerformance.ForOtherMods, BigCityPerformance")?.GetProperty("PeoplePerPersonInDetail");
+float perPerson = property != null ? (float)property.GetValue(null) : 1f;
+```
+
 ## Saves and removing the mod
 
 Sleeping households are written to a save as ordinary households, so nobody has to wake up for it. Only this mod's own
