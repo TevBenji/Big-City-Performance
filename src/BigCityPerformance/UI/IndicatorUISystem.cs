@@ -26,6 +26,7 @@ namespace BigCityPerformance.UI
         private const int ModsInChart = 5;
         private ValueBinding<string> indicator, report;
         private PerformanceReport.Chart shown;
+        private string shownLocale;
         private float next;
 
         [Preserve]
@@ -42,7 +43,9 @@ namespace BigCityPerformance.UI
         protected override void OnUpdate()
         {
             base.OnUpdate();
-            if (PerformanceReport.Panel != shown) report.Update(ReportJson(shown = PerformanceReport.Panel));
+            // Rebuilt when the report changes or the player picks another language while it is open.
+            string locale = GameManager.instance?.localizationManager?.activeLocaleId ?? "en-US";
+            if (PerformanceReport.Panel != shown || locale != shownLocale) report.Update(ReportJson(shown = PerformanceReport.Panel, shownLocale = locale));
             float now = UnityEngine.Time.realtimeSinceStartup;
             if (now < next) return;
             next = now + 1f;
@@ -84,10 +87,10 @@ namespace BigCityPerformance.UI
         /// The report's panel: the main thread's time per simulation step as one bar split between the game and each mod, the
         /// slices' names and times, and whether the processor or the graphics card set the pace.
         /// </summary>
-        private static string ReportJson(PerformanceReport.Chart chart)
+        private static string ReportJson(PerformanceReport.Chart chart, string locale)
         {
             if (chart == null) return "{\"show\":false}";
-            var words = Translations.For(GameManager.instance?.localizationManager?.activeLocaleId ?? "en-US");
+            var words = Translations.For(locale);
             var slices = ReportSlices.Of(chart.ByOwner, SystemTimes.Game, ModsInChart, words["Report.OtherMods"]);
             double total = 0;
             foreach (var slice in slices) total += slice.Value;
