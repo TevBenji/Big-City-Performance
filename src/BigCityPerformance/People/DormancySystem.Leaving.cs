@@ -19,7 +19,8 @@ namespace BigCityPerformance.People
     /// A few times a game day each sleeper's goods go down by what it would have used awake, at the game's own rate for its
     /// wealth and size. A sleeper the game would then move out wakes in place of one of the turns awake (as job hunters do), so
     /// no more wake than the turns allow and their trips out of the city come at that pace, and stays awake until the game has
-    /// dealt with it.
+    /// dealt with it. So does one with someone who has reached the age the game ends their life at (LeaveReason.OldAge), so that
+    /// the game's death check, which skips sleepers, comes round to them while they're awake and a hearse can come.
     /// </summary>
     public sealed partial class DormancySystem
     {
@@ -37,8 +38,8 @@ namespace BigCityPerformance.People
         private uint SleepStart(uint now) =>
             devBackdate ? now - (uint)System.Math.Min(now, DevSleptDays * SleeperLeaving.FramesPerDay) : now;
 
-        /// <summary>For the test runner: households woken to leave since the game started, by reason.</summary>
-        internal static readonly int[] WokenToLeave = new int[5];
+        /// <summary>For the test runner: households woken to leave (or at the end of a life) since the game started, by reason.</summary>
+        internal static readonly int[] WokenToLeave = new int[(int)LeaveReason.OldAge + 1];
         internal int KeptToLeave => keptToLeave.Count;
 
         /// <summary>How often each sleeper is looked at: its goods used up so far, and whether it's due to leave.</summary>
@@ -61,6 +62,16 @@ namespace BigCityPerformance.People
         private ComponentLookup<HealthProblem> healthLookup;
         private ComponentLookup<Game.Citizens.Student> studentLookup;
 
+        // What the game's death check goes by (DeathCheckSystem.HasReachedDeathAge), read once a look at sleepers.
+        private DeathCheckSystem deathCheck;
+        private TimeSystem time;
+        private EntityQuery timeData, timeSettings;
+        private bool deathAgeKnown;
+        private Colossal.Collections.AnimationCurve1 deathRate;
+        private Game.Common.TimeData today;
+        private float timeOfDay;
+        private int daysPerYear;
+
         private void CreateLeaving()
         {
             economyParameters = GetEntityQuery(ComponentType.ReadOnly<EconomyParameterData>());
@@ -69,6 +80,10 @@ namespace BigCityPerformance.People
             citizenLookup = GetComponentLookup<Citizen>(true);
             healthLookup = GetComponentLookup<HealthProblem>(true);
             studentLookup = GetComponentLookup<Game.Citizens.Student>(true);
+            deathCheck = World.GetOrCreateSystemManaged<DeathCheckSystem>();
+            time = World.GetOrCreateSystemManaged<TimeSystem>();
+            timeData = GetEntityQuery(ComponentType.ReadOnly<Game.Common.TimeData>());
+            timeSettings = GetEntityQuery(ComponentType.ReadOnly<TimeSettingsData>());
         }
 
         private void ForgetLeaving()
@@ -112,6 +127,13 @@ namespace BigCityPerformance.People
             citizenLookup.Update(this);
             healthLookup.Update(this);
             studentLookup.Update(this);
+            deathAgeKnown = !timeData.IsEmptyIgnoreFilter && !timeSettings.IsEmptyIgnoreFilter && deathCheck.TryGetDeathRate(out deathRate);
+            if (deathAgeKnown)
+            {
+                today = timeData.GetSingleton<Game.Common.TimeData>();
+                daysPerYear = timeSettings.GetSingleton<TimeSettingsData>().m_DaysPerYear;
+                timeOfDay = time.normalizedTime;
+            }
             for (int at = 0; at < checks; at++)
             {
                 if (checkCursor >= sleepingHouseholds.Count) checkCursor = 0;
@@ -147,19 +169,24 @@ namespace BigCityPerformance.People
                 }
             }
             if (!judge || !EntityManager.HasComponent<PropertyRenter>(household)) return LeaveReason.None;
-            bool anyAdult = false;
+            bool anyAdult = false, oldAge = false;
             int happiness = 0;
             for (int index = 0; index < members.Length; index++)
             {
                 var citizen = members[index].m_Citizen;
                 if (!citizenLookup.HasComponent(citizen)) return LeaveReason.None;
-                happiness += citizenLookup[citizen].Happiness;
-                if (citizenLookup[citizen].GetAge() >= CitizenAge.Adult) anyAdult = true;
+                var person = citizenLookup[citizen];
+                happiness += person.Happiness;
+                if (person.GetAge() >= CitizenAge.Adult) anyAdult = true;
+                if (!oldAge && deathAgeKnown && !(healthLookup.HasComponent(citizen) && (healthLookup[citizen].m_Flags & HealthProblemFlags.Dead) != 0))
+                    oldAge = DeathCheckSystem.HasReachedDeathAge(person, person.GetAgeInDays(now, today), timeOfDay, daysPerYear, deathRate);
             }
             int income = EconomyUtils.GetHouseholdIncome(members, ref workerLookup, ref citizenLookup, ref healthLookup, ref economy, taxRates);
             bool supportOnly = CitizenUtils.IsHouseholdNeedSupport(members, ref citizenLookup, ref studentLookup);
-            return SleeperLeaving.Due(anyAdult, happiness / members.Length, EconomyUtils.GetHouseholdTotalWealth(data, resources), income, supportOnly,
+            var reason = SleeperLeaving.Due(anyAdult, happiness / members.Length, EconomyUtils.GetHouseholdTotalWealth(data, resources), income, supportOnly,
                 EntityManager.GetComponentData<PropertyRenter>(household).m_Rent);
+            // Someone at the end of their life: woken so the game's own death check, which skips sleepers, comes round to them.
+            return reason == LeaveReason.None && oldAge ? LeaveReason.OldAge : reason;
         }
 
         /// <summary>

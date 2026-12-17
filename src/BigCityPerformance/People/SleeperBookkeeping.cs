@@ -43,6 +43,15 @@ namespace BigCityPerformance.People
             // people stay awake, students among them in any city with schools.
             var graduation = world.GetOrCreateSystemManaged<GraduationSystem>();
             graduation.m_StudentQuery = WithSleepers(entities, graduation.m_StudentQuery);
+            // Growing up: the game moves a child to teen, a teen to adult and an adult to retired once a game day, by birthday, and
+            // only for households awake. Asleep, children stayed children in the counts until their turn awake (up to two game
+            // days, two months on the game's charts), and a player's 3-million-person city saw its children climb by 45,000 in
+            // a night while the babies born stayed level (Discord, 15 December 2026); teens stayed home and people past retiring
+            // kept working. Growing up changes the person, their school's list and their job only: a new adult's move to a home
+            // of their own waits for the household to wake (LeaveHouseholdSystem skips sleepers), and a retiree's employer drops
+            // them in its own update (WorkProviderSystem).
+            var aging = world.GetOrCreateSystemManaged<AgingSystem>();
+            aging.m_HouseholdQuery = WithSleepers(entities, aging.m_HouseholdQuery);
             // The Household Wealth chart: with sleepers left out it showed a tenth of the city's money, and a player read it
             // as everyone going broke the moment the mod loaded (20 November 2026).
             var wealth = world.GetOrCreateSystemManaged<WealthStatisticsSystem>();
