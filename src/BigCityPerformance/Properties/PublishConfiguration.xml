@@ -118,9 +118,9 @@ Ships with **Harmony 2.2.2** by Andreas Pardeike (MIT). The project layout start
 	<!--At most 10, each under 2.1 MB: Paradox Mods refuses more-->
 	<Screenshot Value="Properties/Screenshots/01.png" />
 	<Tag Value="Code Mod" />
-	<ModVersion Value="0.3.35" />
+	<ModVersion Value="0.3.36" />
 	<GameVersion Value="1.7.*" />
-	<ChangeLog Value="- Sleepers grow up and die on time. The game only ages and checks the health of households that are awake, so asleep, children stayed children, teens stayed home, people past retiring kept their jobs and old people lived on, until their turn awake, up to two game days later (two months on the game's charts). A player's 3-million-person city saw its children climb and its deaths fall from about 31,000 a month to 9,000 overnight. Sleepers now grow up on their birthdays, asleep or not (a new adult moves out once the household wakes), and a sleeper who reaches the end of their life wakes so the game's own death check and a hearse take care of them. The status line counts sleepers woken at the end of a life." />
+	<ChangeLog Value="- Write a performance report now also opens a panel in the game when it finishes: one bar of the main thread's time per simulation step, split between the game and each mod (the five costliest by name, the rest together), with each one's time and share, and whether the processor or the graphics card sets the pace. Close it with its button. The full report is still written to BigCityPerformance.log." />
 	<!--The forum thread whose replies show as the Discussion on the mod page-->
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/mod-big-city-performance-million-person-cities-at-full-speed-discussion-feedback.1949141/" />
 	<ExternalLink Type="github" Url="https://github.com/TevBenji/Big-City-Performance" />

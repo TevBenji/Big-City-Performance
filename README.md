@@ -3,7 +3,7 @@
 <img align="right" src="src/BigCityPerformance/Properties/Thumbnail.png" alt="Big City Performance" width="260">
 
 <a href="https://mods.paradoxplaza.com/mods/166756/Windows"><img alt="Paradox Mods: Big City Performance" src="https://img.shields.io/badge/Paradox%20Mods-Big%20City%20Performance-2ea44f"></a>
-<img alt="Version" src="https://img.shields.io/badge/version-0.3.35-1f6feb">
+<img alt="Version" src="https://img.shields.io/badge/version-0.3.36-1f6feb">
 <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/badge/licence-GPL--3.0-c2410c"></a>
 <img alt="Game version" src="https://img.shields.io/badge/Cities%3A%20Skylines%20II-1.7-0e7490">
 
@@ -249,7 +249,9 @@ loaded. Send that log. It stays on your PC until you send it; the mod never uplo
 **If your city runs slowly**, press **Write a performance report** in Options → Big City Performance with the city running
 at normal speed and the camera where you usually play. After 3 minutes (the second half runs a little slower) the log gets
 a short report: the city's size, its speed and frame rate, whether the processor or the graphics card sets the pace, and
-the game's systems that take the most time, other mods' included. Paste it into Discord or the issue.
+the game's systems that take the most time, other mods' included. A panel opens in the game at the same time: one bar of
+the main thread's time split between the game and each mod, and which part sets the pace. Paste the report into Discord or
+the issue.
 
 ## Building from source
 
