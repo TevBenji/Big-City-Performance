@@ -249,7 +249,9 @@ loaded. Send that log. It stays on your PC until you send it; the mod never uplo
 **If your city runs slowly**, press **Write a performance report** in Options → Big City Performance with the city running
 at normal speed and the camera where you usually play. After 3 minutes (the second half runs a little slower) the log gets
 a short report: the city's size, its speed and frame rate, whether the processor or the graphics card sets the pace, and
-the game's systems that take the most time, other mods' included. Paste it into Discord or the issue.
+the game's systems that take the most time, other mods' included. A panel opens in the game at the same time: one bar of
+the main thread's time split between the game and each mod, and which part sets the pace. Paste the report into Discord or
+the issue.
 
 ## Building from source
 

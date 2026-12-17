@@ -91,14 +91,33 @@ namespace BigCityPerformance.Diagnostics
         internal static string Summary(long steps, int top)
         {
             double perStep = 1000.0 / Stopwatch.Frequency / Math.Max(1, steps);
-            string Name(Type type)
-            {
-                string assembly = type.Assembly.GetName().Name;
-                bool game = assembly == "Game" || assembly.StartsWith("Unity", StringComparison.Ordinal) || assembly.StartsWith("Colossal", StringComparison.Ordinal);
-                return game ? type.Name : $"{type.Name} [{assembly}]";
-            }
+            string Name(Type type) => Owner(type) == Game ? type.Name : $"{type.Name} [{Owner(type)}]";
             return $"{Totals.Values.Sum(row => row.Ticks) * perStep:F1} ms in all; "
                 + string.Join(", ", Totals.OrderByDescending(pair => pair.Value.Ticks).Take(top).Select(pair => $"{Name(pair.Key)} {pair.Value.Ticks * perStep:F2}"));
+        }
+
+        /// <summary>The owner <see cref="Owner"/> gives the game's own systems.</summary>
+        internal const string Game = "";
+
+        /// <summary>The mod a system comes from, by its assembly's name, or <see cref="Game"/> for the game's and Unity's.</summary>
+        private static string Owner(Type type)
+        {
+            string assembly = type.Assembly.GetName().Name;
+            bool game = assembly == "Game" || assembly.StartsWith("Unity", StringComparison.Ordinal) || assembly.StartsWith("Colossal", StringComparison.Ordinal);
+            return game ? Game : assembly;
+        }
+
+        /// <summary>Milliseconds per simulation step for the game and for each mod.</summary>
+        internal static Dictionary<string, double> ByOwner(long steps)
+        {
+            double perStep = 1000.0 / Stopwatch.Frequency / Math.Max(1, steps);
+            var byOwner = new Dictionary<string, double>();
+            foreach (var pair in Totals)
+            {
+                byOwner.TryGetValue(Owner(pair.Key), out double ms);
+                byOwner[Owner(pair.Key)] = ms + pair.Value.Ticks * perStep;
+            }
+            return byOwner;
         }
     }
 
@@ -106,7 +125,8 @@ namespace BigCityPerformance.Diagnostics
     /// Options, Write a performance report: 90 seconds of main-thread times, then 90 seconds of whole-work times (finishing
     /// each system's jobs inside it slows the game, so speed and frame rate come from the first half), then a few lines in
     /// BigCityPerformance.log a player can paste: the city, its speed, whether the processor or the graphics card sets the
-    /// pace, and where the time goes. For finding what bounds a player's city on their own computer, with their own mods.
+    /// pace, and where the time goes; and a panel in the game with the main thread's time split between the game and each mod
+    /// (<see cref="Panel"/>). For finding what bounds a player's city on their own computer, with their own mods.
     /// </summary>
     public sealed partial class PerformanceReport : GameSystemBase
     {
@@ -118,6 +138,17 @@ namespace BigCityPerformance.Diagnostics
 
         /// <summary>The last report written, for the test runner.</summary>
         internal static string Last = "";
+
+        /// <summary>What the last report's panel shows, until the player closes it or the city closes; null when there is none.</summary>
+        internal sealed class Chart
+        {
+            /// <summary>Main-thread milliseconds per simulation step, by owner (<see cref="SystemTimes.Game"/> for the game).</summary>
+            internal Dictionary<string, double> ByOwner;
+            /// <summary>Average milliseconds per frame on the main thread and the graphics card; 0 when the driver gave none.</summary>
+            internal double MainMs, GpuMs;
+        }
+
+        internal static Chart Panel;
 
         /// <summary>
         /// True while a report measures. The automatic limit takes no decisions then: the second half slows the game on
@@ -133,6 +164,7 @@ namespace BigCityPerformance.Diagnostics
         private uint stepStart;
         private int frameStart;
         private string mainThread = "";
+        private Dictionary<string, double> mainByOwner;
 
         // The first half's speed, frames and timings.
         private float speed, fps, stepsPerFrame;
@@ -183,6 +215,7 @@ namespace BigCityPerformance.Diagnostics
             if (phase == Phase.MainThread)
             {
                 mainThread = SystemTimes.Summary(steps, Top);
+                mainByOwner = SystemTimes.ByOwner(steps);
                 speed = steps / 60f / (now - phaseStart);
                 fps = framesHere / (now - phaseStart);
                 stepsPerFrame = steps / (float)Math.Max(1, framesHere);
@@ -201,6 +234,7 @@ namespace BigCityPerformance.Diagnostics
         /// </summary>
         private void Cancel()
         {
+            Panel = null;
             SystemTimes.Stop();
             if (phase == Phase.Idle) return;
             phase = Phase.Idle;
@@ -272,6 +306,7 @@ namespace BigCityPerformance.Diagnostics
             };
             Last = string.Join(Environment.NewLine, lines);
             Mod.Logger.Info(Last);
+            Panel = new Chart { ByOwner = mainByOwner, MainMs = timed == 0 ? 0 : mainMs / timed, GpuMs = timed == 0 ? 0 : gpuMs / timed };
         }
     }
 }
