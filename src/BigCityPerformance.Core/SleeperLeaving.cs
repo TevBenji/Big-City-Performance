@@ -2,8 +2,14 @@
 
 namespace BigCityPerformance.Core
 {
-    /// <summary>Why the game would move a household out, in the order it checks.</summary>
-    public enum LeaveReason { None, NoAdults, Unhappy, Broke, RentOverIncome }
+    /// <summary>
+    /// Why a sleeping household wakes before its turn: the game would move it out (in the order it checks), or, OldAge, one of
+    /// its people has reached the age the game ends their life at. The game's death check skips sleepers, so asleep they lived
+    /// on until their turn awake, up to two game days (two months on the game's charts), and a player's 3-million-person city
+    /// saw deaths fall from about 31,000 a month to 9,000 overnight (Discord, 15 December 2026). Awake, the game's own check
+    /// ends their life and a hearse can come for them; asleep it couldn't (0.3.13).
+    /// </summary>
+    public enum LeaveReason { None, NoAdults, Unhappy, Broke, RentOverIncome, OldAge }
 
     /// <summary>
     /// Sleeping households and the game's reasons for leaving the city. The game only checks households awake: no adults, an
@@ -25,6 +31,9 @@ namespace BigCityPerformance.Core
         /// of 80 frames, stretched up to 64 times while the route-finder is behind) and then a cool-down of 5,000 frames.
         /// </summary>
         public const uint MostAwakeFrames = 10240;
+
+        /// <summary>The game's death check looks at each person this often: 16 times a game day (DeathCheckSystem).</summary>
+        public const uint DeathCheckFrames = FramesPerDay / 16;
 
         /// <summary>The game's unhappiness roll only has a chance at this household happiness or below.</summary>
         public const int UnhappyAt = 30;
@@ -62,10 +71,12 @@ namespace BigCityPerformance.Core
 
         /// <summary>
         /// Whether a household woken to leave stays awake: until the game has checked it twice for a sure reason, while its home
-        /// search runs for rent, while still unhappy for the roll; never past <see cref="MostAwakeFrames"/>.
+        /// search runs for rent, while still unhappy for the roll; never past <see cref="MostAwakeFrames"/>. At the end of a life,
+        /// until the game's death check has come round once (after that a body waiting for a hearse keeps its household awake).
         /// </summary>
         public static bool StayAwake(LeaveReason reason, uint framesAwake, bool seekingHome, int happiness)
         {
+            if (reason == LeaveReason.OldAge) return framesAwake < DeathCheckFrames + CheckFrames;
             if (framesAwake >= MostAwakeFrames) return false;
             switch (reason)
             {

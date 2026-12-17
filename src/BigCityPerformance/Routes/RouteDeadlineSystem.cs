@@ -59,7 +59,7 @@ namespace BigCityPerformance.Routes
                 + $"route requests waiting {results.pendingRequestCount + setup.pendingRequestCount}, deadline stretch {Stretch}, search throttle {Throttle.Level}; "
                 + (dormancy == null ? "" : $"asleep {dormancy.SleepingHouseholds} households ({dormancy.SleepingCitizens} people), {dormancy.SleepingAtStops} at stops; "
                     + $"woken to leave since the game started: no adults {Woken(LeaveReason.NoAdults)}, unhappy {Woken(LeaveReason.Unhappy)}, "
-                    + $"no money {Woken(LeaveReason.Broke)}, rent above income {Woken(LeaveReason.RentOverIncome)} (kept awake to leave now {dormancy.KeptToLeave}); ")
+                    + $"no money {Woken(LeaveReason.Broke)}, rent above income {Woken(LeaveReason.RentOverIncome)}; woken at the end of a life {Woken(LeaveReason.OldAge)} (kept awake for these now {dormancy.KeptToLeave}); ")
                 + $"sleepers' shopping last game hour {People.ShopTwin.LastSales} sales ({People.ShopTwin.LastSpent} money of the {People.ShopTwin.LastBudget} they had to spend)"
                 + MovedAway() + ".");
             Mod.Logger.Info("Status (city): " + Diagnostics.CityStatus.Line(World) + ".");
