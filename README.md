@@ -3,7 +3,7 @@
 <img align="right" src="src/BigCityPerformance/Properties/Thumbnail.png" alt="Big City Performance" width="260">
 
 <a href="https://mods.paradoxplaza.com/mods/166756/Windows"><img alt="Paradox Mods: Big City Performance" src="https://img.shields.io/badge/Paradox%20Mods-Big%20City%20Performance-2ea44f"></a>
-<img alt="Version" src="https://img.shields.io/badge/version-0.3.36-1f6feb">
+<img alt="Version" src="https://img.shields.io/badge/version-0.3.37-1f6feb">
 <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/badge/licence-GPL--3.0-c2410c"></a>
 <img alt="Game version" src="https://img.shields.io/badge/Cities%3A%20Skylines%20II-1.7-0e7490">
 
@@ -164,7 +164,7 @@ and Chinese (simplified and traditional).
 ## What to expect
 
 - **Fewer people on the streets** of a city over the limit. That's the point: they're home.
-- **Households take turns.** While asleep, a household grows older and splits up as usual (a partner who leaves wakes to look for a home of their own), but doesn't look for work or move: that waits for its turn awake. The ones asleep longest wake a
+- **Households take turns.** While asleep, a household grows older as usual but doesn't look for work or move: that waits for its turn awake. The ones asleep longest wake a
   few at a time and others go to sleep in their place, so every household gets its time awake about once every two game
   days, while the number awake stays at the limit. Unemployment can read a little higher while people sleep, so while
   there are open jobs, people out of work wake first.

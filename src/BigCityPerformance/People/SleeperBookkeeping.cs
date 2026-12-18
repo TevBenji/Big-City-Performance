@@ -52,13 +52,6 @@ namespace BigCityPerformance.People
             // them in its own update (WorkProviderSystem).
             var aging = world.GetOrCreateSystemManaged<AgingSystem>();
             aging.m_HouseholdQuery = WithSleepers(entities, aging.m_HouseholdQuery);
-            // Divorce: the game splits a household with two or more adults at 0.16 a game day, and only households awake. With most
-            // of a city asleep it split a fraction as many, so fewer split-offs looked for a home or left the city: 1M save with a
-            // limit of 30,000, 8,982 a day, the rate for the 61,000 awake households alone; widened, 39,767 a day, 105% of it for
-            // all 236,000 (test runs, 17 December 2026). The split makes a new household, awake, for the adult who leaves; the
-            // rest sleeps on, and DormancySystem wakes the one who left (WakeSplitOffs).
-            var divorce = world.GetOrCreateSystemManaged<DivorceSystem>();
-            divorce.m_HouseholdQuery = WithSleepers(entities, divorce.m_HouseholdQuery);
             // The Household Wealth chart: with sleepers left out it showed a tenth of the city's money, and a player read it
             // as everyone going broke the moment the mod loaded (20 November 2026).
             var wealth = world.GetOrCreateSystemManaged<WealthStatisticsSystem>();
